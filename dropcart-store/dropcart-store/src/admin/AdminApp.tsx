@@ -11,6 +11,7 @@ import {
   Check,
   ChevronDown,
   CircleDollarSign,
+  Copy,
   Clock3,
   Database,
   Download,
@@ -116,7 +117,7 @@ type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type ProductDraft = Omit<ProductForm, ProductNumericField> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean };
 
-const palette = ["#236b5d", "#edae49", "#4664a8", "#d97054", "#82978b"];
+const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
 const dateTime = (value: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const dateOnly = (value: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(new Date(value));
@@ -446,7 +447,16 @@ function Overview({ data, loading, error, orders, onNavigate, onRetry }: { data?
   if (loading) return <DashboardSkeleton />;
   if (error || !data) return <div className="bd-error-state"><div><span className="bd-overline">LIVE DATA UNAVAILABLE</span><strong>Overview could not load analytics.</strong><small>{error?.message ?? "The analytics endpoint returned no data."}</small></div><button className="bd-button secondary" onClick={onRetry}><RefreshCw size={14} /> Retry</button></div>;
   const k = data.kpis;
+  const toShip = orders.filter((order) => order.status === "Processing" || order.status === "Confirmed").length;
+  const returnWork = countReturnWork(orders);
+  const lowStock = data.inventory.filter((item) => item.stock < 10).length;
+  const todo = [
+    { label: "Orders to ship", count: toShip, hint: "Send these to your supplier", icon: ShoppingBag, tab: "orders" as AdminTab },
+    { label: "Returns & refunds", count: returnWork, hint: "Waiting for your decision", icon: RotateCcw, tab: "returns" as AdminTab },
+    { label: "Low stock", count: lowStock, hint: "Products under 10 units", icon: Package, tab: "products" as AdminTab },
+  ];
   return <div className="bd-content">
+    <section className="bd-todo" aria-label="Needs attention">{todo.map(({ label, count, hint, icon: Icon, tab }) => <button key={label} className={count ? "hot" : ""} onClick={() => onNavigate(tab)}><Icon size={20} /><strong>{count}</strong><span>{label}<small>{count ? hint : "All clear"}</small></span><ArrowRight size={16} /></button>)}</section>
     <div className="bd-welcome"><div><span className="bd-overline">PERFORMANCE / {data.days} DAYS</span><h2>Your store, as it is.</h2><p>Every figure below is calculated from recorded BuyDo orders and visits.</p></div><div className="bd-projection"><span>7-day order value run-rate</span><strong>{currency(data.projection.next7Revenue)}</strong><small>Selected period daily average × 7</small></div></div>
     {k.orders === 0 && <div className="bd-range-note"><div><strong>No non-cancelled orders in this date range</strong><span>{orders.length ? `${orders.length} order record(s) exist in the database. Try the 365-day preset or choose an earlier custom range.` : "Orders will appear here after the first customer checkout."}</span></div><button className="bd-inline-link" onClick={() => onNavigate("orders")}>Open order records <ArrowRight size={14} /></button></div>}
     <section className="bd-today">
@@ -470,7 +480,7 @@ function Overview({ data, loading, error, orders, onNavigate, onRetry }: { data?
     <p className="bd-data-note">Order value uses non-cancelled order totals. Online payments are not connected yet.</p>
     <div className="bd-charts-row">
       <Panel title="Order value and orders" eyebrow="DAILY TREND" className="bd-chart-panel">
-        {data.series.every((point) => point.revenue === 0 && point.orders === 0) ? <EmptyState label="No orders in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.series} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}><defs><linearGradient id="bd-revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#236b5d" stopOpacity={0.23} /><stop offset="95%" stopColor="#236b5d" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#e8e9e3" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis yAxisId="revenue" tickLine={false} axisLine={false} width={58} tickFormatter={(value: number) => `$${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} /><YAxis yAxisId="orders" orientation="right" tickLine={false} axisLine={false} width={30} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Order value" ? currency(value) : value, name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Order value" stroke="#236b5d" fill="url(#bd-revenue)" strokeWidth={2.5} /><Area yAxisId="orders" type="monotone" dataKey="orders" name="Orders" stroke="#d97054" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>}
+        {data.series.every((point) => point.revenue === 0 && point.orders === 0) ? <EmptyState label="No orders in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.series} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}><defs><linearGradient id="bd-revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#c2500f" stopOpacity={0.23} /><stop offset="95%" stopColor="#c2500f" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis yAxisId="revenue" tickLine={false} axisLine={false} width={58} tickFormatter={(value: number) => `$${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} /><YAxis yAxisId="orders" orientation="right" tickLine={false} axisLine={false} width={30} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Order value" ? currency(value) : value, name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Order value" stroke="#c2500f" fill="url(#bd-revenue)" strokeWidth={2.5} /><Area yAxisId="orders" type="monotone" dataKey="orders" name="Orders" stroke="#d97054" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>}
       </Panel>
       <Panel title="Traffic funnel" eyebrow="VISITS TO PURCHASE" className="bd-funnel-panel">
         <div className="bd-funnel-kpis"><div><strong>{k.clickRate.toFixed(1)}%</strong><span>visit to product click</span></div><div><strong>{k.conversion.toFixed(2)}%</strong><span>visit to order</span></div></div>
@@ -479,20 +489,20 @@ function Overview({ data, loading, error, orders, onNavigate, onRetry }: { data?
     </div>
     <div className="bd-charts-row bd-traffic-row">
       <Panel title="Visits and product clicks" eyebrow="TRAFFIC TREND" className="bd-chart-panel">
-        {data.series.every((point) => point.visits === 0 && point.clicks === 0) ? <EmptyState label="No traffic recorded in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.series} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}><CartesianGrid vertical={false} stroke="#e8e9e3" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [value.toLocaleString("en-US"), name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Line type="monotone" dataKey="visits" name="Visits" stroke="#4664a8" strokeWidth={2.5} dot={false} /><Line type="monotone" dataKey="clicks" name="Product clicks" stroke="#d97054" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}
+        {data.series.every((point) => point.visits === 0 && point.clicks === 0) ? <EmptyState label="No traffic recorded in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.series} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [value.toLocaleString("en-US"), name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Line type="monotone" dataKey="visits" name="Visits" stroke="#4664a8" strokeWidth={2.5} dot={false} /><Line type="monotone" dataKey="clicks" name="Product clicks" stroke="#d97054" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}
       </Panel>
     </div>
     <div className="bd-insights-grid">
       <Panel title="Best-selling products" eyebrow="BY REVENUE"><RankedList rows={data.topProducts.map((row) => ({ label: row.name, detail: `${row.units} units`, value: currency(row.revenue) }))} empty="No product sales in this period" /></Panel>
       <Panel title="Order status" eyebrow="FULFILMENT"><div className="bd-status-chart">{data.byStatus.some((item) => item.count) ? <><ResponsiveContainer width="46%" height={160}><PieChart><Pie data={data.byStatus.filter((item) => item.count)} dataKey="count" nameKey="name" innerRadius={44} outerRadius={69} paddingAngle={3}>{data.byStatus.filter((item) => item.count).map((item, index) => <Cell key={item.name} fill={palette[index % palette.length]} />)}</Pie><Tooltip /></PieChart></ResponsiveContainer><div className="bd-status-legend">{data.byStatus.filter((item) => item.count).map((item, index) => <span key={item.name}><i style={{ background: palette[index % palette.length] }} />{item.name}<b>{item.count}</b></span>)}</div></> : <EmptyState label="No orders recorded" />}</div></Panel>
-      <Panel title="Demand by hour" eyebrow="ORDER ACTIVITY"><div className="bd-small-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.hourly} margin={{ top: 6, right: 2, left: -25, bottom: 0 }}><CartesianGrid vertical={false} stroke="#e8e9e3" /><XAxis dataKey="hour" tickLine={false} axisLine={false} tickFormatter={(hour: number) => hour % 6 === 0 ? `${hour}:00` : ""} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip labelFormatter={(hour) => `${hour}:00`} /><Bar dataKey="orders" name="Orders" fill="#4664a8" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Panel>
+      <Panel title="Demand by hour" eyebrow="ORDER ACTIVITY"><div className="bd-small-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.hourly} margin={{ top: 6, right: 2, left: -25, bottom: 0 }}><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="hour" tickLine={false} axisLine={false} tickFormatter={(hour: number) => hour % 6 === 0 ? `${hour}:00` : ""} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip labelFormatter={(hour) => `${hour}:00`} /><Bar dataKey="orders" name="Orders" fill="#4664a8" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Panel>
     </div>
     <div className="bd-insights-grid lower">
       <Panel title="Customer and basket health" eyebrow="CUSTOMER ANALYSIS"><div className="bd-stat-lines"><div><span>Average order value</span><strong>{currency(k.aov)}</strong></div><div><span>Customers</span><strong>{k.customers.toLocaleString("en-US")}</strong></div><div><span>New customers</span><strong>{k.newCustomers.toLocaleString("en-US")}</strong></div><div><span>Repeat customer rate</span><strong>{k.repeatRate.toFixed(1)}%</strong></div><div><span>Cancelled order rate</span><strong>{k.cancelRate.toFixed(1)}%</strong></div><div><span>Units sold</span><strong>{k.units.toLocaleString("en-US")}</strong></div></div><button className="bd-inline-link" onClick={() => onNavigate("customers")}>View customer list <ArrowRight size={14} /></button></Panel>
       <Panel title="Inventory watch" eyebrow="STOCK COVER"><div className="bd-stock-list">{data.inventory.slice(0, 5).map((item) => <div key={item.id}><span><strong>{item.name}</strong><small>{item.soldInPeriod} sold · {item.stock} in stock</small></span><b className={item.daysLeft !== null && item.daysLeft < 14 ? "warning" : ""}>{item.daysLeft === null ? "No forecast" : `${item.daysLeft} days left`}</b></div>)}</div><div className="bd-stock-foot"><span>Inventory retail value</span><strong>{currency(data.inventoryValue)}</strong></div></Panel>
     </div>
     <div className="bd-insights-grid lower">
-      <Panel title="Demand by weekday" eyebrow="ORDER PATTERN"><div className="bd-weekday-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.weekday} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}><CartesianGrid vertical={false} stroke="#e8e9e3" /><XAxis dataKey="name" tickLine={false} axisLine={false} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Revenue" ? currency(value) : value, name]} /><Legend /><Bar dataKey="orders" name="Orders" fill="#236b5d" radius={[3, 3, 0, 0]} /><Bar dataKey="revenue" name="Revenue" fill="#edae49" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Panel>
+      <Panel title="Demand by weekday" eyebrow="ORDER PATTERN"><div className="bd-weekday-chart"><ResponsiveContainer width="100%" height="100%"><BarChart data={data.weekday} margin={{ top: 8, right: 8, left: -20, bottom: 0 }}><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="name" tickLine={false} axisLine={false} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Revenue" ? currency(value) : value, name]} /><Legend /><Bar dataKey="orders" name="Orders" fill="#c2500f" radius={[3, 3, 0, 0]} /><Bar dataKey="revenue" name="Revenue" fill="#edae49" radius={[3, 3, 0, 0]} /></BarChart></ResponsiveContainer></div></Panel>
       <Panel title="Top customers" eyebrow="BY NET SPEND"><RankedList rows={data.topCustomers.map((row) => ({ label: row.name, detail: `${row.orders} orders · ${row.contact}`, value: currency(row.spent) }))} empty="No customers in this period" /></Panel>
     </div>
     <div className="bd-last-row"><span><Clock3 size={15} />{data.pendingOrders} orders waiting for processing</span><button className="bd-button secondary" onClick={() => onNavigate("orders")}>Open order queue <ArrowRight size={15} /></button><span className="bd-best-day">{data.bestDay ? `Best day: ${data.bestDay.label} · ${currency(data.bestDay.revenue)}` : "No top revenue day yet"}</span></div>
@@ -504,12 +514,17 @@ function SearchField({ value, onChange, placeholder }: { value: string; onChange
   return <label className="bd-search"><Search size={16} /><input value={value} onChange={(event) => onChange(event.target.value)} placeholder={placeholder} /></label>;
 }
 
+const ORDER_FILTERS = ["All", "Processing", "Confirmed", "Shipped", "Delivered", "Cancelled"] as const;
+
 function OrdersView({ orders, loading, error, search, setSearch, selected, setSelected, updateStatus, deleteOrder, bulkDelete, pending }: { orders: Order[]; loading: boolean; error: Error | null; search: string; setSearch: (value: string) => void; selected: string[]; setSelected: (value: string[]) => void; updateStatus: (variables: { id: string; status: OrderStatus }) => void; deleteOrder: (id: string) => void; bulkDelete: (ids: string[]) => void; pending: boolean }) {
+  const [status, setStatus] = useState<(typeof ORDER_FILTERS)[number]>("All");
+  const shown = status === "All" ? orders : orders.filter((order) => order.status === status);
   const toggle = (id: string) => setSelected(selected.includes(id) ? selected.filter((item) => item !== id) : [...selected, id]);
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Order fulfilment</h2><p>Customer details and status for every order in the database.</p></div><a className="bd-button secondary" href="/api/admin/export/orders.csv"><Download size={15} /> Export CSV</a></div>
-    <div className="bd-list-toolbar"><SearchField value={search} onChange={setSearch} placeholder="Search ID, customer, phone, address, transaction..." />{selected.length > 0 && <button className="bd-button danger" disabled={pending} onClick={() => window.confirm(`Delete ${selected.length} selected order(s)? This cannot be undone.`) && bulkDelete(selected)}><Trash2 size={15} />Delete selected ({selected.length})</button>}<span>{orders.length} order{orders.length === 1 ? "" : "s"}</span></div>
-    {loading ? <TableSkeleton rows={6} /> : error ? <div className="bd-state error">{error.message}</div> : <OrderTable rows={orders} selected={selected} onToggle={toggle} onStatus={updateStatus} onDelete={(id) => window.confirm("Permanently delete this order?") && deleteOrder(id)} pending={pending} />}
+    <div className="bd-filters" role="group" aria-label="Filter by status">{ORDER_FILTERS.map((name) => <button key={name} aria-pressed={status === name} onClick={() => { setStatus(name); setSelected([]); }}>{name}<b>{name === "All" ? orders.length : orders.filter((order) => order.status === name).length}</b></button>)}</div>
+    <div className="bd-list-toolbar"><SearchField value={search} onChange={setSearch} placeholder="Search ID, customer, phone, address, transaction..." />{selected.length > 0 && <button className="bd-button danger" disabled={pending} onClick={() => window.confirm(`Delete ${selected.length} selected order(s)? This cannot be undone.`) && bulkDelete(selected)}><Trash2 size={15} />Delete selected ({selected.length})</button>}<span>{shown.length} order{shown.length === 1 ? "" : "s"}</span></div>
+    {loading ? <TableSkeleton rows={6} /> : error ? <div className="bd-state error">{error.message}</div> : <OrderTable rows={shown} selected={selected} onToggle={toggle} onStatus={updateStatus} onDelete={(id) => window.confirm("Permanently delete this order?") && deleteOrder(id)} pending={pending} />}
   </div>;
 }
 
@@ -524,8 +539,20 @@ function OrderTable({ rows, compact = false, selected = [], onToggle, onStatus, 
     <td><strong>{order.productName}</strong><small>{order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · PayPal</small>{order.transactionId && <small className="bd-txn">Txn {order.transactionId}</small>}<OrderFlags order={order} /><small className={order.paidAt ? "bd-paid" : "bd-unpaid"}>{order.paidAt ? `Paid ${dateTime(order.paidAt)}` : "Payment not received"}</small></td>
     <td><strong>{currency(order.total)}</strong><small>Delivery {dateOnly(order.deliveryDate)}</small></td>
     <td>{onStatus ? <select className={`bd-order-status ${order.status.toLowerCase()}`} value={order.status} disabled={pending} onChange={(event) => onStatus({ id: order.id, status: event.target.value as OrderStatus })}><option>Processing</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select> : <span className={`bd-status-pill ${order.status.toLowerCase()}`}>{order.status}</span>}</td>
-    <td><div className="bd-row-actions"><button className="bd-button secondary compact" onClick={() => setReceiptId(order.id)} aria-label={`Open receipt for order ${order.id}`}><Receipt size={14} /> Receipt</button>{!compact && onDelete && <button className="bd-icon-button subtle-danger" onClick={() => onDelete(order.id)} disabled={pending} aria-label={`Delete order ${order.id}`} title="Delete order"><Trash2 size={15} /></button>}</div></td>
+    <td><div className="bd-row-actions">{!compact && <SupplierCopy order={order} />}<button className="bd-button secondary compact" onClick={() => setReceiptId(order.id)} aria-label={`Open receipt for order ${order.id}`}><Receipt size={14} /> Receipt</button>{!compact && onDelete && <button className="bd-icon-button subtle-danger" onClick={() => onDelete(order.id)} disabled={pending} aria-label={`Delete order ${order.id}`} title="Delete order"><Trash2 size={15} /></button>}</div></td>
   </tr>)}</tbody></table></div>;
+}
+
+/** Copies everything a supplier needs to ship the order. */
+function SupplierCopy({ order }: { order: Order }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const copy = async () => {
+    const units = order.quantity + (order.freeQuantity ?? 0);
+    const text = [`Order #${order.id}`, `Product: ${order.productName}`, `Units to ship: ${units}`, "", order.customerName, order.address, `Phone: ${order.customerContact}`].join("\n");
+    try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
+    window.setTimeout(() => setState("idle"), 1800);
+  };
+  return <button type="button" className="bd-button secondary compact" onClick={() => void copy()}>{state === "done" ? <Check size={14} /> : <Copy size={14} />} {state === "done" ? "Copied" : state === "failed" ? "Copy failed" : "Supplier copy"}</button>;
 }
 
 /** Compact status chips for returns and refunds. The work itself happens in the Returns tab. */

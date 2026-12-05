@@ -9,6 +9,7 @@ import {
   type Product,
 } from "@workspace/api-client-react";
 import { deviceHeaders, notifyOrdersChanged } from "@/lib/device";
+import { US_STATES } from "./us-states";
 import { DELIVERY_MAX_DAYS, POLICY_LINKS, daysFromNow, deliveryWindow, longDate, money } from "@/lib/store-config";
 
 const EMPTY = { name: "", phone: "", street: "", apt: "", city: "", state: "", zip: "" };
@@ -39,10 +40,31 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
   const createOrder = useCreateOrder({ request: { headers: deviceHeaders() } });
   const track = useTrackAnalyticsEvent();
 
+  // Fills city and state from the ZIP code. If the lookup fails, the customer simply types them.
+  const [zipNote, setZipNote] = useState("");
+  const zip5 = form.zip.slice(0, 5);
+  useEffect(() => {
+    setZipNote("");
+    if (zip5.length !== 5) return;
+    const controller = new AbortController();
+    fetch(`https://api.zippopotam.us/us/${zip5}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (response.status === 404) { setZipNote("We couldn't find this ZIP code. Please check it."); return; }
+        if (!response.ok) return;
+        const data = (await response.json()) as { places?: { "place name": string; "state abbreviation": string }[] };
+        const place = data.places?.[0];
+        if (!place) return;
+        setForm((current) => ({ ...current, city: place["place name"], state: place["state abbreviation"] }));
+        setZipNote(`${place["place name"]}, ${place["state abbreviation"]}`);
+      })
+      .catch(() => { /* offline or blocked: manual entry still works */ });
+    return () => controller.abort();
+  }, [zip5]);
+
   const quantity = initialQuantity;
   const free = product.bogoEnabled ? quantity : 0;
   const total = Math.round(product.price * quantity * 100) / 100;
-  const address = [form.street, form.apt, `${form.city}, ${form.state.toUpperCase()} ${form.zip}`, "United States"]
+  const address = [form.street, form.apt, `${form.city}, ${form.state} ${form.zip}`, "United States"]
     .map((line) => line.trim()).filter(Boolean).join("\n");
 
   useEffect(() => { panel.current?.scrollTo({ top: 0 }); }, [step, order]);
@@ -121,13 +143,33 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
             <Summary product={product} quantity={quantity} free={free} total={total} />
             <form onSubmit={next} className="co-form">
               {field("name", "Full name", { autoComplete: "name" })}
-              {field("phone", "Phone number", { type: "tel", inputMode: "numeric", autoComplete: "tel-national", pattern: "[0-9]{10}", maxLength: 10, placeholder: "10 digits", onChange: (event) => setForm({ ...form, phone: event.currentTarget.value.replace(/\D/g, "").slice(0, 10) }) })}
+              {field("phone", "Phone number", { type: "tel", inputMode: "numeric", autoComplete: "tel-national", pattern: "[0-9]{10}", placeholder: "10-digit US number", title: "Enter a 10-digit US phone number", onChange: (event) => {
+                let digits = event.currentTarget.value.replace(/\D/g, "");
+                if (digits.length === 11 && digits.startsWith("1")) digits = digits.slice(1); // drop the +1 country code
+                setForm({ ...form, phone: digits.slice(0, 10) });
+              } })}
               {field("street", "Street address", { autoComplete: "address-line1" })}
               {field("apt", "Apartment, suite (optional)", { autoComplete: "address-line2", required: false })}
-              {field("city", "City", { autoComplete: "address-level2" })}
+              <label className="fld">
+                <span>ZIP code</span>
+                <input required value={form.zip} autoComplete="postal-code" inputMode="numeric" placeholder="5 digits, e.g. 10001" pattern="[0-9]{5}(-[0-9]{4})?"
+                  onInvalid={(event) => event.currentTarget.setCustomValidity("Enter a 5-digit US ZIP code, for example 10001.")}
+                  onChange={(event) => {
+                    event.currentTarget.setCustomValidity("");
+                    const digits = event.currentTarget.value.replace(/\D/g, "").slice(0, 9);
+                    setForm({ ...form, zip: digits.length > 5 ? `${digits.slice(0, 5)}-${digits.slice(5)}` : digits });
+                  }} />
+              </label>
+              <small className="zip-note" aria-live="polite">{zipNote}</small>
               <div className="fld-row">
-                {field("state", "State", { autoComplete: "address-level1", pattern: "[A-Za-z]{2}", maxLength: 2, placeholder: "CA", title: "Two-letter state code" })}
-                {field("zip", "ZIP code", { autoComplete: "postal-code", inputMode: "numeric", pattern: "[0-9]{5}(-[0-9]{4})?", maxLength: 10 })}
+                {field("city", "City", { autoComplete: "address-level2" })}
+                <label className="fld">
+                  <span>State</span>
+                  <select required value={form.state} autoComplete="address-level1" onChange={(event) => setForm({ ...form, state: event.target.value })}>
+                    <option value="">Select</option>
+                    {US_STATES.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+                  </select>
+                </label>
               </div>
               <button className="btn wide">Continue to payment <ArrowRight size={17} /></button>
             </form>
