@@ -1,0 +1,180 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowRight, Check, Gift, LockKeyhole, Package, PackageCheck, Plus, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
+import { customFetch, useListProducts, useTrackAnalyticsEvent } from "@workspace/api-client-react";
+import { MyOrdersButton } from "@/components/my-orders";
+import { ReviewsSection } from "@/components/reviews";
+import { useReviews } from "@/lib/reviews";
+import { DELIVERY_MAX_DAYS, DELIVERY_MIN_DAYS, POLICY_LINKS, RETURN_DAYS, daysFromNow, deliveryWindow, money, shortDate } from "@/lib/store-config";
+import { Gallery } from "./Gallery";
+import { Checkout } from "./Checkout";
+
+const logo = `${import.meta.env.BASE_URL}brand/logo.png`;
+
+export function ProductPage() {
+  const { data: products, isLoading, isError } = useListProducts();
+  const track = useTrackAnalyticsEvent();
+  const reviews = useReviews();
+  const product = products?.[0];
+  const [quantity, setQuantity] = useState(1);
+  const [open, setOpen] = useState(false);
+  const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [showSticky, setShowSticky] = useState(false);
+  const cta = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+
+  const visitSent = useRef(false);
+  useEffect(() => {
+    if (visitSent.current) return;
+    visitSent.current = true;
+    track.mutate({ data: { type: "visit", productId: null } });
+    customFetch<{ checkoutOpen: boolean }>("/api/checkout/config")
+      .then((config) => setCheckoutOpen(config.checkoutOpen))
+      .catch(() => { /* stays closed */ });
+  }, []);
+
+  // The bottom buy bar appears once the main button has scrolled out of view.
+  useEffect(() => {
+    const onScroll = () => setShowSticky((cta.current?.getBoundingClientRect().bottom ?? 1) < 0);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, []);
+
+  if (isLoading) return <div className="sf-state" role="status"><div className="sf-spinner" /><span>Loading the store</span></div>;
+  if (isError || !product) return <div className="sf-state"><Package size={30} /><h2>This product isn't available right now</h2><p>We're updating the store. Please check back in a few minutes.</p></div>;
+
+  const perUnit = product.bogoEnabled ? 2 : 1; // units shipped for every unit bought
+  const maxQuantity = Math.floor(product.stock / perUnit);
+  const soldOut = maxQuantity < 1;
+  const choices = [1, 2, 3].filter((n) => n <= Math.max(1, maxQuantity));
+  const chosen = Math.min(quantity, choices[choices.length - 1]);
+  const saving = Math.max(0, product.compareAtPrice - product.price);
+  const total = product.price * chosen;
+  const buy = () => {
+    track.mutate({ data: { type: "click", productId: product.id } });
+    setOpen(true);
+  };
+
+  const faqs = [
+    ["How long does shipping take?", `Orders usually arrive in ${DELIVERY_MIN_DAYS} to ${DELIVERY_MAX_DAYS} days. Shipping is free.`],
+    ["Can I return it?", `Yes. You can request a return within ${RETURN_DAYS} days of delivery from My orders.`],
+    ["How do I track or cancel my order?", "Open My orders at the top of the page on the device you ordered from. No login needed."],
+    ["How do refunds work?", "Once a return is approved, the refund goes back to your original payment method."],
+  ];
+
+  return (
+    <div className="sf">
+      <div className="topline">
+        <span><Truck size={14} /> Free US shipping</span>
+        <span><RotateCcw size={14} /> {RETURN_DAYS}-day returns</span>
+        {product.bogoEnabled && <span className="hot"><Gift size={14} /> Buy 1, Get 1 Free</span>}
+      </div>
+      <header className="hdr">
+        <div className="wrap hdr-in">
+          <a href={import.meta.env.BASE_URL} className="hdr-logo"><img src={logo} alt="BuyDo" /></a>
+          <nav aria-label="Page sections"><a href="#why">Why you'll love it</a><a href="#ratings">Reviews</a><a href="#faq">FAQ</a></nav>
+          <div className="hdr-end"><MyOrdersButton /><button className="btn small" onClick={buy} disabled={soldOut}>Buy now</button></div>
+        </div>
+      </header>
+
+      <main>
+        <section className="hero wrap">
+          <Gallery product={product} />
+          <div className="buy">
+            <span className="kicker">{product.category}</span>
+            <h1>{product.name}</h1>
+            {reviews.summary.count > 0 && (
+              <a className="rating" href="#ratings"><Star size={15} fill="currentColor" /> <b>{reviews.summary.average.toFixed(1)}</b> · {reviews.summary.count} verified review{reviews.summary.count === 1 ? "" : "s"}</a>
+            )}
+            <div className="price">
+              <strong>{money(product.price)}</strong>
+              {saving > 0 && <><s>{money(product.compareAtPrice)}</s><span>You save {money(saving)}</span></>}
+            </div>
+            <p className="lead">{product.description}</p>
+            <ul className="ticks">{product.highlights.map((item) => <li key={item}><Check size={14} />{item}</li>)}</ul>
+
+            {!soldOut && (
+              <fieldset className="packs">
+                <legend>{product.bogoEnabled ? "Choose your free-gift bundle" : "Choose quantity"}</legend>
+                {choices.map((n) => (
+                  <label key={n} className={n === chosen ? "on" : ""}>
+                    <input type="radio" name="pack" checked={n === chosen} onChange={() => setQuantity(n)} />
+                    <span><b>{product.bogoEnabled ? `Buy ${n}, get ${n} free` : `${n} item${n > 1 ? "s" : ""}`}</b><small>{n * perUnit} item{n * perUnit > 1 ? "s" : ""} shipped free</small></span>
+                    <strong>{money(product.price * n)}</strong>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+
+            {product.stock <= 10 && !soldOut && <p className="low">Only {product.stock} left in stock</p>}
+            <button ref={cta} className="btn wide big" onClick={buy} disabled={soldOut}>
+              {soldOut ? "Sold out" : <>Buy now · {money(total)} <ArrowRight size={19} /></>}
+            </button>
+            <p className="cta-note"><LockKeyhole size={13} /> {checkoutOpen ? "Test mode: no payment is taken" : "PayPal checkout coming soon"}</p>
+
+            <ol className="track" aria-label="Delivery timeline">
+              <li><i><Package size={16} /></i><b>Order today</b><span>{shortDate(new Date())}</span></li>
+              <li><i><Truck size={16} /></i><b>On its way</b><span>Free shipping</span></li>
+              <li><i><PackageCheck size={16} /></i><b>Delivered</b><span>{deliveryWindow()}</span></li>
+            </ol>
+          </div>
+        </section>
+
+        <section className="why" id="why">
+          <div className="wrap">
+            <h2>Why you'll love it</h2>
+            <div className="why-grid">
+              {product.highlights.slice(0, 4).map((item, index) => (
+                <article key={item}>
+                  <img src={product.images[(index + 1) % product.images.length]} alt="" loading="lazy" />
+                  <div><span>0{index + 1}</span><h3>{item}</h3></div>
+                </article>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="wrap perks">
+          <article><Truck size={24} /><h3>Free shipping</h3><p>No delivery fee added at checkout.</p></article>
+          <article><RotateCcw size={24} /><h3>{RETURN_DAYS}-day returns</h3><p>Request a return from My orders.</p></article>
+          <article><ShieldCheck size={24} /><h3>Order tracking</h3><p>Follow every step without making an account.</p></article>
+        </section>
+
+        <div className="wrap"><ReviewsSection data={reviews} /></div>
+
+        <section className="wrap faq" id="faq">
+          <h2>Questions, answered</h2>
+          <div>{faqs.map(([q, a]) => <details key={q}><summary>{q}<Plus size={18} /></summary><p>{a}</p></details>)}</div>
+        </section>
+
+        <section className="wrap">
+          <div className="band">
+            <div>
+              <h2>{product.bogoEnabled ? "One for you. One free to share." : "Ready when you are."}</h2>
+              <p>Order today, estimated delivery by {shortDate(daysFromNow(DELIVERY_MAX_DAYS))}.</p>
+            </div>
+            <button className="btn big" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : <>Get yours · {money(product.price)} <ArrowRight size={19} /></>}</button>
+          </div>
+        </section>
+      </main>
+
+      <footer className="ftr">
+        <div className="wrap ftr-in">
+          <div><span className="ftr-logo"><img src={logo} alt="BuyDo" /></span><p>Free US shipping and {RETURN_DAYS}-day returns.</p></div>
+          <nav aria-label="Policies">
+            <h4>Policies</h4>
+            {Object.values(POLICY_LINKS).map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
+          </nav>
+          <small>© {new Date().getFullYear()} BuyDo. All rights reserved.</small>
+        </div>
+      </footer>
+
+      <div className={`sticky ${showSticky && !open ? "show" : ""}`}>
+        <img src={product.images[0]} alt="" />
+        <div><b>{product.name}</b><span>{money(total)}{saving > 0 && <s>{money(product.compareAtPrice * chosen)}</s>}</span></div>
+        <button className="btn" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : "Buy now"}</button>
+      </div>
+
+      {open && <Checkout product={product} initialQuantity={chosen} checkoutOpen={checkoutOpen} onClose={close} />}
+    </div>
+  );
+}
