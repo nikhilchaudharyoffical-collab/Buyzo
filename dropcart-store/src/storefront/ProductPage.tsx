@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, Check, Gift, LockKeyhole, Package, PackageCheck, Plus, RotateCcw, ShieldCheck, Star, Truck } from "lucide-react";
-import { customFetch, useListProducts, useTrackAnalyticsEvent } from "@workspace/api-client-react";
+import { customFetch, useListProducts, useTrackAnalyticsEvent, type Product } from "@workspace/api-client-react";
 import { MyOrdersButton } from "@/components/my-orders";
 import { ReviewsSection } from "@/components/reviews";
 import { useReviews } from "@/lib/reviews";
@@ -13,14 +13,8 @@ const logo = `${import.meta.env.BASE_URL}brand/logo.png`;
 export function ProductPage() {
   const { data: products, isLoading, isError } = useListProducts();
   const track = useTrackAnalyticsEvent();
-  const reviews = useReviews();
-  const product = products?.[0];
-  const [quantity, setQuantity] = useState(1);
-  const [open, setOpen] = useState(false);
   const [checkoutOpen, setCheckoutOpen] = useState(false);
-  const [showSticky, setShowSticky] = useState(false);
-  const cta = useRef<HTMLButtonElement>(null);
-  const close = useCallback(() => setOpen(false), []);
+  const [selectedId, setSelectedId] = useState<string | null>(() => new URLSearchParams(window.location.search).get("p"));
 
   const visitSent = useRef(false);
   useEffect(() => {
@@ -32,6 +26,34 @@ export function ProductPage() {
       .catch(() => { /* stays closed */ });
   }, []);
 
+  // Browser back/forward moves between products.
+  useEffect(() => {
+    const onPop = () => setSelectedId(new URLSearchParams(window.location.search).get("p"));
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
+
+  if (isLoading) return <div className="sf-state" role="status"><div className="sf-spinner" /><span>Loading the store</span></div>;
+  if (isError || !products?.length) return <div className="sf-state"><Package size={30} /><h2>This product isn't available right now</h2><p>We're updating the store. Please check back in a few minutes.</p></div>;
+
+  const product = products.find((item) => item.id === selectedId) ?? products[0];
+  const others = products.filter((item) => item.id !== product.id);
+  const select = (id: string) => {
+    window.history.pushState(null, "", `?p=${encodeURIComponent(id)}`);
+    setSelectedId(id);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
+  return <ProductView key={product.id} product={product} others={others} checkoutOpen={checkoutOpen} onSelect={select} onBuyClick={() => track.mutate({ data: { type: "click", productId: product.id } })} />;
+}
+
+function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { product: Product; others: Product[]; checkoutOpen: boolean; onSelect: (id: string) => void; onBuyClick: () => void }) {
+  const reviews = useReviews(product.id);
+  const [quantity, setQuantity] = useState(1);
+  const [open, setOpen] = useState(false);
+  const [showSticky, setShowSticky] = useState(false);
+  const cta = useRef<HTMLButtonElement>(null);
+  const close = useCallback(() => setOpen(false), []);
+
   // The bottom buy bar appears once the main button has scrolled out of view.
   useEffect(() => {
     const onScroll = () => setShowSticky((cta.current?.getBoundingClientRect().bottom ?? 1) < 0);
@@ -39,22 +61,20 @@ export function ProductPage() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
-  if (isLoading) return <div className="sf-state" role="status"><div className="sf-spinner" /><span>Loading the store</span></div>;
-  if (isError || !product) return <div className="sf-state"><Package size={30} /><h2>This product isn't available right now</h2><p>We're updating the store. Please check back in a few minutes.</p></div>;
-
   const perUnit = product.bogoEnabled ? 2 : 1; // units shipped for every unit bought
   const maxQuantity = Math.floor(product.stock / perUnit);
   const soldOut = maxQuantity < 1;
   const bundles = [...(product.bundles ?? [])].sort((a, b) => a.quantity - b.quantity);
   const hasBundles = bundles.length > 0;
-  const choices = (hasBundles ? bundles.map((item) => item.quantity) : [1, 2, 3]).filter((n) => n <= Math.max(1, maxQuantity));
+  const maxPick = Math.min(10, Math.max(1, maxQuantity));
+  const choices = bundles.map((item) => item.quantity).filter((n) => n <= maxPick);
   if (!choices.length) choices.push(1);
-  const chosen = choices.includes(quantity) ? quantity : choices[0];
+  const chosen = hasBundles ? (choices.includes(quantity) ? quantity : choices[0]) : Math.min(Math.max(quantity, 1), maxPick);
   const total = priceFor(product, chosen);
   const fullPrice = product.compareAtPrice * chosen;
   const saving = Math.max(0, fullPrice - total);
   const buy = () => {
-    track.mutate({ data: { type: "click", productId: product.id } });
+    onBuyClick();
     setOpen(true);
   };
 
@@ -96,7 +116,7 @@ export function ProductPage() {
             <p className="lead">{product.description}</p>
             <ul className="ticks">{product.highlights.map((item) => <li key={item}><Check size={14} />{item}</li>)}</ul>
 
-            {!soldOut && (
+            {!soldOut && hasBundles && (
               <fieldset className="packs">
                 <legend>{hasBundles ? "Choose your bundle" : product.bogoEnabled ? "Choose your free-gift bundle" : "Choose quantity"}</legend>
                 {choices.map((n) => {
@@ -115,6 +135,13 @@ export function ProductPage() {
                   );
                 })}
               </fieldset>
+            )}
+
+            {!soldOut && !hasBundles && (
+              <div className="qty" role="group" aria-label="Quantity">
+                <span>Quantity{product.bogoEnabled && <small>Buy {chosen}, get {chosen} free</small>}</span>
+                <div><button type="button" onClick={() => setQuantity(chosen - 1)} disabled={chosen <= 1} aria-label="Less">−</button><b>{chosen}</b><button type="button" onClick={() => setQuantity(chosen + 1)} disabled={chosen >= maxPick} aria-label="More">+</button></div>
+              </div>
             )}
 
             {product.stock <= 10 && !soldOut && <p className="low">Only {product.stock} left in stock</p>}
@@ -152,6 +179,20 @@ export function ProductPage() {
         </section>
 
         <div className="wrap"><ReviewsSection data={reviews} /></div>
+
+        {others.length > 0 && (
+          <section className="wrap more" aria-label="More products">
+            <h2>More products</h2>
+            <div className="more-grid">
+              {others.map((item) => (
+                <button key={item.id} type="button" className="more-card" onClick={() => onSelect(item.id)}>
+                  <img src={item.images[0]} alt="" loading="lazy" />
+                  <span>{item.name}</span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         <section className="wrap faq" id="faq">
           <h2>Questions, answered</h2>

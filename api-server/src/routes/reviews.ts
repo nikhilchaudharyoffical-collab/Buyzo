@@ -31,8 +31,11 @@ export const reviewView = (row: typeof reviewsTable.$inferSelect) => ({
 });
 
 // Public: the summary and the newest reviews (hidden ones are never returned).
-router.get("/reviews", rateLimit("reviews", 120, 60_000), async (_req, res) => {
-  const published = eq(reviewsTable.status, "published");
+router.get("/reviews", rateLimit("reviews", 120, 60_000), async (req, res) => {
+  const productId = typeof req.query.productId === "string" ? req.query.productId : "";
+  const published = productId
+    ? and(eq(reviewsTable.status, "published"), eq(reviewsTable.productId, productId))
+    : eq(reviewsTable.status, "published");
   const [summary] = await db
     .select({
       count: sql<number>`count(*)::int`,

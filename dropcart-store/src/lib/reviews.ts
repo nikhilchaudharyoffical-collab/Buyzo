@@ -13,18 +13,18 @@ export const notifyReviewsChanged = () => window.dispatchEvent(new Event(REVIEWS
 const EMPTY: ReviewData = { summary: { count: 0, average: 0, breakdown: { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 } }, reviews: [] };
 
 /** Published reviews and their summary. Reloads by itself when a customer posts a review. */
-export function useReviews() {
+export function useReviews(productId?: string) {
   const [data, setData] = useState<ReviewData>(EMPTY);
   const [loaded, setLoaded] = useState(false);
   const load = useCallback(async () => {
     try {
-      setData(await customFetch<ReviewData>("/api/reviews", { cache: "no-store" }));
+      setData(await customFetch<ReviewData>(productId ? `/api/reviews?productId=${encodeURIComponent(productId)}` : "/api/reviews", { cache: "no-store" }));
     } catch {
       /* keep what we have */
     } finally {
       setLoaded(true);
     }
-  }, []);
+  }, [productId]);
   useEffect(() => {
     void load();
     window.addEventListener(REVIEWS_CHANGED, load);
