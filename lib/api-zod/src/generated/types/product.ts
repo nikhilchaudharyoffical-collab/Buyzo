@@ -6,6 +6,8 @@
  * OpenAPI spec version: 0.1.0
  */
 
+import type { Bundle } from './bundle';
+
 export interface Product {
   id: string;
   name: string;
@@ -20,4 +22,5 @@ export interface Product {
   highlights: string[];
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
+  bundles: Bundle[];
 }

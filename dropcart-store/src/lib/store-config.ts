@@ -29,3 +29,11 @@ export const daysFromNow = (days: number) => {
 
 export const deliveryWindow = () =>
   `${shortDate(daysFromNow(DELIVERY_MIN_DAYS))} – ${shortDate(daysFromNow(DELIVERY_MAX_DAYS))}`;
+
+type Bundle = { quantity: number; price: number; label?: string; badge?: string };
+
+/** Total price for `quantity` units: a bundle with that exact quantity sets it, otherwise unit price times quantity. */
+export const priceFor = (product: { price: number; bundles?: Bundle[] }, quantity: number) => {
+  const bundle = product.bundles?.find((item) => item.quantity === quantity);
+  return Math.round((bundle ? bundle.price : product.price * quantity) * 100) / 100;
+};

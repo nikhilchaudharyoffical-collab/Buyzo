@@ -132,6 +132,9 @@ const initialProduct: Product = {
   reviewCount: 0,
   stock: 38,
   images: seedImages,
+  bogoEnabled: false,
+  reviewsEnabled: true,
+  bundles: [],
   highlights: [
     "AMOLED edge-to-edge display",
     "7-day battery with fast magnetic charging",
@@ -157,6 +160,7 @@ const toProduct = (row: ProductRow): Product => ({
   highlights: row.highlights,
   bogoEnabled: row.bogoEnabled,
   reviewsEnabled: row.reviewsEnabled,
+  bundles: row.bundles ?? [],
 });
 
 export const toOrder = (row: OrderRow): Order => ({
@@ -208,6 +212,7 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS free_quantity integer NOT NULL DEFAULT 0`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bogo_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles jsonb NOT NULL DEFAULT '[]'::jsonb`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS store_settings (key text PRIMARY KEY, value text NOT NULL)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_audit (id text PRIMARY KEY, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL)`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS orders_device_hash_idx ON orders (device_hash)`);
@@ -269,12 +274,20 @@ router.get("/products", async (_req, res) => {
   res.json(rows.map(toProduct));
 });
 
+/** Each bundle must be for a different quantity. */
+const hasDuplicateBundles = (bundles?: { quantity: number }[]) =>
+  !!bundles && new Set(bundles.map((item) => item.quantity)).size !== bundles.length;
+
 router.post("/products", requireAdminAuth, async (req, res) => {
   const parsed = CreateProductBody.safeParse(req.body);
   if (!parsed.success) {
     res
       .status(400)
       .json({ error: "Invalid product details", details: parsed.error.flatten() });
+    return;
+  }
+  if (hasDuplicateBundles(parsed.data.bundles)) {
+    res.status(400).json({ error: "Each bundle needs a different quantity" });
     return;
   }
 
@@ -296,6 +309,10 @@ router.patch("/products/:productId", requireAdminAuth, async (req, res) => {
   const body = UpdateProductBody.safeParse(req.body);
   if (!params.success || !body.success) {
     res.status(400).json({ error: "Invalid product update" });
+    return;
+  }
+  if (hasDuplicateBundles(body.data.bundles)) {
+    res.status(400).json({ error: "Each bundle needs a different quantity" });
     return;
   }
   const [row] = await db
@@ -386,7 +403,9 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
       }
 
       // Price and delivery date are decided by the server, not the browser.
-      const total = Math.round(product.price * input.quantity * 100) / 100;
+      // A bundle with exactly this quantity sets the price; otherwise it is the unit price times quantity.
+      const bundle = (product.bundles ?? []).find((item) => item.quantity === input.quantity);
+      const total = Math.round((bundle ? bundle.price : product.price * input.quantity) * 100) / 100;
       const now = new Date();
 
       await tx

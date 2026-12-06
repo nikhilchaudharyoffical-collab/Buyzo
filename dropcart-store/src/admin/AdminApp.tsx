@@ -115,7 +115,8 @@ type DatabaseOverview = {
 type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "data";
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
-type ProductDraft = Omit<ProductForm, ProductNumericField> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean };
+type BundleDraft = { quantity: string; price: string; label: string; badge: string };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[] };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -603,6 +604,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       highlights: product?.highlights.length ? [...product.highlights] : [""],
       bogoEnabled: product?.bogoEnabled ?? false,
       reviewsEnabled: product?.reviewsEnabled ?? true,
+      bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
     });
     setFormError("");
   };
@@ -614,9 +616,20 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       setFormError("Add at least one product image URL.");
       return;
     }
+    const bundles: { quantity: number; price: number; label?: string; badge?: string }[] = [];
+    for (const [index, bundle] of form.bundles.entries()) {
+      const quantity = Number(bundle.quantity);
+      const price = Number(bundle.price);
+      if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) { setFormError(`Bundle ${index + 1}: quantity must be a whole number from 1 to 10.`); return; }
+      if (!(price > 0)) { setFormError(`Bundle ${index + 1}: enter the total price for ${quantity} unit(s).`); return; }
+      if (bundles.some((item) => item.quantity === quantity)) { setFormError(`Two bundles are for ${quantity} unit(s). Each bundle needs a different quantity.`); return; }
+      bundles.push({ quantity, price, ...(bundle.label.trim() ? { label: bundle.label.trim() } : {}), ...(bundle.badge.trim() ? { badge: bundle.badge.trim() } : {}) });
+    }
+    bundles.sort((a, b) => a.quantity - b.quantity);
     try {
       await saveProduct({ id: editingId, data: {
         ...form,
+        bundles,
         price: Number(form.price),
         compareAtPrice: Number(form.compareAtPrice),
         stock: Number(form.stock),
@@ -632,17 +645,25 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   };
   const setTextList = (key: "images" | "highlights", value: string) => setForm((current) => current && ({ ...current, [key]: value.split("\n") }));
   const setImage = (index: number, value: string) => setForm((current) => current && ({ ...current, images: current.images.map((image, itemIndex) => itemIndex === index ? value : image) }));
+  const addBundle = () => setForm((current) => current && ({ ...current, bundles: [...current.bundles, { quantity: String(current.bundles.length + 2), price: "", label: "", badge: "" }] }));
+  const setBundle = (index: number, patch: Partial<BundleDraft>) => setForm((current) => current && ({ ...current, bundles: current.bundles.map((bundle, itemIndex) => itemIndex === index ? { ...bundle, ...patch } : bundle) }));
+  const removeBundle = (index: number) => setForm((current) => current && ({ ...current, bundles: current.bundles.filter((_, itemIndex) => itemIndex !== index) }));
   const addImage = () => setForm((current) => current && ({ ...current, images: [...current.images, ""] }));
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed in the live database.</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
-    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
+    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
       <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label><label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label><label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
       <section className="bd-switches" aria-label="Product options">
         <label className="bd-switch-row"><input type="checkbox" checked={form.bogoEnabled} onChange={(event) => setForm({ ...form, bogoEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Buy 1 Get 1 Free</strong><small>Every unit bought brings one free unit. Both come out of stock, and the customer sees it at billing.</small></span></label>
         <label className="bd-switch-row"><input type="checkbox" checked={form.reviewsEnabled} onChange={(event) => setForm({ ...form, reviewsEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Accept customer reviews</strong><small>Delivered-order customers can review this product (the store-wide switch in the Reviews tab must also be on).</small></span></label>
       </section>
+      <section className="bd-bundle-editor"><header><div><strong>Bundles</strong><small>Offers like "2 for $69". The price is the total for that many units. Leave empty for normal 1, 2, 3 quantity choices.</small></div><button type="button" className="bd-button secondary compact" onClick={addBundle} disabled={form.bundles.length >= 6}><Plus size={14} /> Add bundle</button></header>{form.bundles.map((bundle, index) => {
+        const quantity = Number(bundle.quantity); const price = Number(bundle.price); const regular = Number(form.price) * quantity;
+        const save = quantity > 0 && price > 0 && regular > price ? Math.round((1 - price / regular) * 100) : 0;
+        return <div className="bd-bundle-row" key={`bundle-${index}`}><label><span>Units</span><input type="number" min="1" max="10" step="1" value={bundle.quantity} onChange={(event) => setBundle(index, { quantity: event.target.value })} /></label><label><span>Total price ($)</span><input type="number" min="0" step="0.01" placeholder="e.g. 69" value={bundle.price} onChange={(event) => setBundle(index, { price: event.target.value })} /></label><label><span>Name <small>optional</small></span><input maxLength={40} placeholder="e.g. Family pack" value={bundle.label} onChange={(event) => setBundle(index, { label: event.target.value })} /></label><label><span>Badge <small>optional</small></span><input maxLength={24} placeholder="e.g. Most popular" value={bundle.badge} onChange={(event) => setBundle(index, { badge: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeBundle(index)} aria-label={`Remove bundle ${index + 1}`}><Trash2 size={15} /></button>{save > 0 && <small className="bd-bundle-save">Customer saves {save}% vs the normal price</small>}</div>;
+      })}</section>
       <label>Description<textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
       <section className="bd-image-editor"><header><div><strong>Product images</strong><small>Paste an image URL to preview it. Each image has its own row.</small></div><button type="button" className="bd-button secondary compact" onClick={addImage}><ImagePlus size={14} /> Add image</button></header>{form.images.map((image, index) => <div className="bd-image-row" key={`image-${index}`}><ProductImagePreview src={image} index={index} /><label><span>Image {index + 1} URL</span><input type="url" value={image} onChange={(event) => setImage(index, event.target.value)} placeholder="https://example.com/product.jpg" /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeImage(index)} disabled={form.images.length === 1} aria-label={`Remove image ${index + 1}`} title="Remove image"><Trash2 size={15} /></button></div>)}</section>
       <label>Highlights <small>One per line</small><textarea value={form.highlights.join("\n")} onChange={(event) => setTextList("highlights", event.target.value)} /></label>

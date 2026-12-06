@@ -5,6 +5,7 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
+import type { Bundle } from './bundle';
 
 export interface ProductInput {
   /** @minLength 1 */
@@ -30,4 +31,5 @@ export interface ProductInput {
   highlights: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
+  bundles?: Bundle[];
 }

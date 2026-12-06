@@ -10,6 +10,7 @@ export * from './analyticsDay';
 export * from './analyticsEventInput';
 export * from './analyticsEventInputType';
 export * from './analyticsSummary';
+export * from './bundle';
 export * from './healthStatus';
 export * from './order';
 export * from './orderInput';

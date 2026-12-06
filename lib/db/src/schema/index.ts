@@ -32,6 +32,8 @@ export const productsTable = pgTable("products", {
   bogoEnabled: boolean("bogo_enabled").notNull().default(true),
   // Customers can leave a review for this product (the store-wide switch must be on too).
   reviewsEnabled: boolean("reviews_enabled").notNull().default(true),
+  // Quantity bundles, e.g. [{ quantity: 2, price: 69 }]: the total price when that many units are bought.
+  bundles: jsonb("bundles").$type<{ quantity: number; price: number; label?: string; badge?: string }[]>().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),

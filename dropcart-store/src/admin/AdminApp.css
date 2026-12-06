@@ -702,3 +702,10 @@
   .bd-table td:has(.bd-check), .bd-table th:first-child:has(.sr-only) { width: 44px; }
   .bd-table .bd-row-actions { flex-wrap: wrap; }
 }
+
+.bd-bundle-editor { display: grid; gap: 10px; padding: 12px; border: 1px solid #e3dfdc; border-radius: 12px; background: #faf8f6; }
+.bd-bundle-editor > header { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+.bd-bundle-editor > header small { display: block; margin-top: 3px; color: #888380; font-size: 11px; font-weight: 400; }
+.bd-bundle-row { display: grid; grid-template-columns: 70px 1fr 1.2fr 1.2fr 35px; gap: 8px; align-items: end; }
+.bd-bundle-save { grid-column: 1 / -1; color: #137a52; font-weight: 700; }
+@media (max-width: 760px) { .bd-bundle-row { grid-template-columns: 1fr 1fr; } .bd-bundle-row > button { justify-self: end; } }

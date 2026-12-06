@@ -7,6 +7,13 @@
  */
 import * as zod from 'zod';
 
+export const BundleSchema = zod.object({
+  "quantity": zod.number().int().min(1).max(10),
+  "price": zod.number().min(0),
+  "label": zod.string().max(40).optional(),
+  "badge": zod.string().max(24).optional()
+})
+
 
 /**
  * Returns server health status
@@ -33,7 +40,8 @@ export const ListProductsResponseItem = zod.object({
   "images": zod.array(zod.string()),
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
-  "reviewsEnabled": zod.boolean()
+  "reviewsEnabled": zod.boolean(),
+  "bundles": zod.array(BundleSchema)
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
 
@@ -69,7 +77,8 @@ export const CreateProductBody = zod.object({
   "images": zod.array(zod.string().url()),
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean().optional(),
-  "reviewsEnabled": zod.boolean().optional()
+  "reviewsEnabled": zod.boolean().optional(),
+  "bundles": zod.array(BundleSchema).max(6).optional()
 })
 
 export const CreateProductResponse = zod.object({
@@ -85,7 +94,8 @@ export const CreateProductResponse = zod.object({
   "images": zod.array(zod.string()),
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
-  "reviewsEnabled": zod.boolean()
+  "reviewsEnabled": zod.boolean(),
+  "bundles": zod.array(BundleSchema)
 })
 
 
@@ -124,7 +134,8 @@ export const UpdateProductBody = zod.object({
   "images": zod.array(zod.string().url()).optional(),
   "highlights": zod.array(zod.string()).optional(),
   "bogoEnabled": zod.boolean().optional(),
-  "reviewsEnabled": zod.boolean().optional()
+  "reviewsEnabled": zod.boolean().optional(),
+  "bundles": zod.array(BundleSchema).max(6).optional()
 })
 
 export const UpdateProductResponse = zod.object({
@@ -140,7 +151,8 @@ export const UpdateProductResponse = zod.object({
   "images": zod.array(zod.string()),
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
-  "reviewsEnabled": zod.boolean()
+  "reviewsEnabled": zod.boolean(),
+  "bundles": zod.array(BundleSchema)
 })
 
 

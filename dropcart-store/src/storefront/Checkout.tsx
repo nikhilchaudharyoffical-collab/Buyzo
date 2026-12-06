@@ -10,7 +10,7 @@ import {
 } from "@workspace/api-client-react";
 import { deviceHeaders, notifyOrdersChanged } from "@/lib/device";
 import { US_STATES } from "./us-states";
-import { DELIVERY_MAX_DAYS, POLICY_LINKS, daysFromNow, deliveryWindow, longDate, money } from "@/lib/store-config";
+import { DELIVERY_MAX_DAYS, POLICY_LINKS, daysFromNow, deliveryWindow, longDate, money, priceFor } from "@/lib/store-config";
 
 const EMPTY = { name: "", phone: "", street: "", apt: "", city: "", state: "", zip: "" };
 
@@ -63,7 +63,7 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
 
   const quantity = initialQuantity;
   const free = product.bogoEnabled ? quantity : 0;
-  const total = Math.round(product.price * quantity * 100) / 100;
+  const total = priceFor(product, quantity);
   const address = [form.street, form.apt, `${form.city}, ${form.state} ${form.zip}`, "United States"]
     .map((line) => line.trim()).filter(Boolean).join("\n");
 

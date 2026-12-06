@@ -4,7 +4,7 @@ import { customFetch, useListProducts, useTrackAnalyticsEvent } from "@workspace
 import { MyOrdersButton } from "@/components/my-orders";
 import { ReviewsSection } from "@/components/reviews";
 import { useReviews } from "@/lib/reviews";
-import { DELIVERY_MAX_DAYS, DELIVERY_MIN_DAYS, POLICY_LINKS, RETURN_DAYS, daysFromNow, deliveryWindow, money, shortDate } from "@/lib/store-config";
+import { DELIVERY_MAX_DAYS, DELIVERY_MIN_DAYS, POLICY_LINKS, RETURN_DAYS, daysFromNow, deliveryWindow, money, priceFor, shortDate } from "@/lib/store-config";
 import { Gallery } from "./Gallery";
 import { Checkout } from "./Checkout";
 
@@ -45,10 +45,14 @@ export function ProductPage() {
   const perUnit = product.bogoEnabled ? 2 : 1; // units shipped for every unit bought
   const maxQuantity = Math.floor(product.stock / perUnit);
   const soldOut = maxQuantity < 1;
-  const choices = [1, 2, 3].filter((n) => n <= Math.max(1, maxQuantity));
-  const chosen = Math.min(quantity, choices[choices.length - 1]);
-  const saving = Math.max(0, product.compareAtPrice - product.price);
-  const total = product.price * chosen;
+  const bundles = [...(product.bundles ?? [])].sort((a, b) => a.quantity - b.quantity);
+  const hasBundles = bundles.length > 0;
+  const choices = (hasBundles ? bundles.map((item) => item.quantity) : [1, 2, 3]).filter((n) => n <= Math.max(1, maxQuantity));
+  if (!choices.length) choices.push(1);
+  const chosen = choices.includes(quantity) ? quantity : choices[0];
+  const total = priceFor(product, chosen);
+  const fullPrice = product.compareAtPrice * chosen;
+  const saving = Math.max(0, fullPrice - total);
   const buy = () => {
     track.mutate({ data: { type: "click", productId: product.id } });
     setOpen(true);
@@ -86,22 +90,30 @@ export function ProductPage() {
               <a className="rating" href="#ratings"><Star size={15} fill="currentColor" /> <b>{reviews.summary.average.toFixed(1)}</b> · {reviews.summary.count} verified review{reviews.summary.count === 1 ? "" : "s"}</a>
             )}
             <div className="price">
-              <strong>{money(product.price)}</strong>
-              {saving > 0 && <><s>{money(product.compareAtPrice)}</s><span>You save {money(saving)}</span></>}
+              <strong>{money(hasBundles ? total : product.price)}</strong>
+              {saving > 0 && <><s>{money(hasBundles ? fullPrice : product.compareAtPrice)}</s><span>You save {money(saving)}</span></>}
             </div>
             <p className="lead">{product.description}</p>
             <ul className="ticks">{product.highlights.map((item) => <li key={item}><Check size={14} />{item}</li>)}</ul>
 
             {!soldOut && (
               <fieldset className="packs">
-                <legend>{product.bogoEnabled ? "Choose your free-gift bundle" : "Choose quantity"}</legend>
-                {choices.map((n) => (
-                  <label key={n} className={n === chosen ? "on" : ""}>
-                    <input type="radio" name="pack" checked={n === chosen} onChange={() => setQuantity(n)} />
-                    <span><b>{product.bogoEnabled ? `Buy ${n}, get ${n} free` : `${n} item${n > 1 ? "s" : ""}`}</b><small>{n * perUnit} item{n * perUnit > 1 ? "s" : ""} shipped free</small></span>
-                    <strong>{money(product.price * n)}</strong>
-                  </label>
-                ))}
+                <legend>{hasBundles ? "Choose your bundle" : product.bogoEnabled ? "Choose your free-gift bundle" : "Choose quantity"}</legend>
+                {choices.map((n) => {
+                  const bundle = bundles.find((item) => item.quantity === n);
+                  const price = priceFor(product, n);
+                  const each = price / n;
+                  return (
+                    <label key={n} className={n === chosen ? "on" : ""}>
+                      <input type="radio" name="pack" checked={n === chosen} onChange={() => setQuantity(n)} />
+                      <span>
+                        <b>{bundle?.label || (product.bogoEnabled ? `Buy ${n}, get ${n} free` : `${n} item${n > 1 ? "s" : ""}`)}{bundle?.badge && <em className="pack-badge">{bundle.badge}</em>}</b>
+                        <small>{hasBundles && n > 1 ? `${money(each)} each · ` : ""}{n * perUnit} item{n * perUnit > 1 ? "s" : ""} shipped free</small>
+                      </span>
+                      <strong>{money(price)}</strong>
+                    </label>
+                  );
+                })}
               </fieldset>
             )}
 
@@ -152,7 +164,7 @@ export function ProductPage() {
               <h2>{product.bogoEnabled ? "One for you. One free to share." : "Ready when you are."}</h2>
               <p>Order today, estimated delivery by {shortDate(daysFromNow(DELIVERY_MAX_DAYS))}.</p>
             </div>
-            <button className="btn big" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : <>Get yours · {money(product.price)} <ArrowRight size={19} /></>}</button>
+            <button className="btn big" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : <>Get yours · {money(hasBundles ? total : product.price)} <ArrowRight size={19} /></>}</button>
           </div>
         </section>
       </main>
@@ -170,7 +182,7 @@ export function ProductPage() {
 
       <div className={`sticky ${showSticky && !open ? "show" : ""}`}>
         <img src={product.images[0]} alt="" />
-        <div><b>{product.name}</b><span>{money(total)}{saving > 0 && <s>{money(product.compareAtPrice * chosen)}</s>}</span></div>
+        <div><b>{product.name}</b><span>{money(total)}{saving > 0 && <s>{money(fullPrice)}</s>}</span></div>
         <button className="btn" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : "Buy now"}</button>
       </div>
 

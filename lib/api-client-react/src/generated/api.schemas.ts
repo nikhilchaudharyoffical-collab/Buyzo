@@ -9,6 +9,13 @@ export interface HealthStatus {
   status: string;
 }
 
+export interface Bundle {
+  quantity: number;
+  price: number;
+  label?: string;
+  badge?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
@@ -23,6 +30,7 @@ export interface Product {
   highlights: string[];
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
+  bundles: Bundle[];
 }
 
 export interface ProductInput {
@@ -49,6 +57,7 @@ export interface ProductInput {
   highlights: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
+  bundles?: Bundle[];
 }
 
 export interface ProductUpdate {
@@ -75,6 +84,7 @@ export interface ProductUpdate {
   highlights?: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
+  bundles?: Bundle[];
 }
 
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
