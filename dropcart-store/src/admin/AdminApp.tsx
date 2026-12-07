@@ -118,7 +118,8 @@ type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "p
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
-type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "sizes"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[]; colorsText: string; sizesText: string };
+type ColorDraft = { name: string; image: string };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -589,6 +590,14 @@ function ProductImagePreview({ src, index }: { src: string; index: number }) {
   return <img className="bd-image-preview" src={src} alt={`Product image ${index + 1} preview`} onError={() => setFailed(true)} />;
 }
 
+function ColorPreview({ src }: { src: string }) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  return src && !failed
+    ? <img src={src} alt="" onError={() => setFailed(true)} />
+    : <span className="bd-color-preview-fallback" aria-hidden="true">Color</span>;
+}
+
 function ProductsView({ products, loading, error, saveProduct, deleteProduct, pending }: { products: Product[]; loading: boolean; error: Error | null; saveProduct: (variables: { id?: string; data: ProductForm }) => Promise<Product>; deleteProduct: (id: string) => void; pending: boolean }) {
   const [form, setForm] = useState<ProductDraft | null>(null);
   const [editingId, setEditingId] = useState<string>();
@@ -609,7 +618,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       bogoEnabled: product?.bogoEnabled ?? false,
       reviewsEnabled: product?.reviewsEnabled ?? true,
       bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
-      colorsText: (product?.colors ?? []).join("\n"),
+      colors: (product?.colors ?? []).map((name, index) => ({ name, image: product?.colorImages?.[index] ?? "" })),
       sizesText: (product?.sizes ?? []).join("\n"),
     });
     setFormError("");
@@ -632,6 +641,20 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       bundles.push({ quantity, price, ...(bundle.label.trim() ? { label: bundle.label.trim() } : {}), ...(bundle.badge.trim() ? { badge: bundle.badge.trim() } : {}) });
     }
     bundles.sort((a, b) => a.quantity - b.quantity);
+    const colorOptions = form.colors.filter((color) => color.name.trim() || color.image.trim());
+    if (colorOptions.some((color) => !color.name.trim() || !color.image.trim())) {
+      setFormError("Every color needs a name and a swatch image URL.");
+      return;
+    }
+    if (colorOptions.length > 30 || colorOptions.some((color) => color.name.trim().length > 40)) {
+      setFormError("Add up to 30 colors. Each color name can be up to 40 characters.");
+      return;
+    }
+    const colorNames = colorOptions.map((color) => color.name.trim());
+    if (new Set(colorNames.map((name) => name.toLowerCase())).size !== colorNames.length) {
+      setFormError("Color names must be unique.");
+      return;
+    }
     const toOptions = (text: string) => {
       const seen = new Set<string>();
       return text.split("\n").map((value) => value.trim()).filter((value) => {
@@ -641,16 +664,16 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
         return true;
       });
     };
-    const colors = toOptions(form.colorsText);
     const sizes = toOptions(form.sizesText);
-    if ([...colors, ...sizes].some((value) => value.length > 40) || colors.length > 30 || sizes.length > 30) {
-      setFormError("Add up to 30 colors and 30 sizes. Each option can be up to 40 characters.");
+    if (sizes.some((value) => value.length > 40) || sizes.length > 30) {
+      setFormError("Add up to 30 sizes. Each size can be up to 40 characters.");
       return;
     }
     try {
       await saveProduct({ id: editingId, data: {
         ...form,
-        colors,
+        colors: colorOptions.map((color) => color.name.trim()),
+        colorImages: colorOptions.map((color) => color.image.trim()),
         sizes,
         bundles,
         price: Number(form.price),
@@ -671,6 +694,9 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const addBundle = () => setForm((current) => current && ({ ...current, bundles: [...current.bundles, { quantity: String(current.bundles.length + 2), price: "", label: "", badge: "" }] }));
   const setBundle = (index: number, patch: Partial<BundleDraft>) => setForm((current) => current && ({ ...current, bundles: current.bundles.map((bundle, itemIndex) => itemIndex === index ? { ...bundle, ...patch } : bundle) }));
   const removeBundle = (index: number) => setForm((current) => current && ({ ...current, bundles: current.bundles.filter((_, itemIndex) => itemIndex !== index) }));
+  const setColor = (index: number, patch: Partial<ColorDraft>) => setForm((current) => current && ({ ...current, colors: current.colors.map((color, itemIndex) => itemIndex === index ? { ...color, ...patch } : color) }));
+  const addColor = () => setForm((current) => current && ({ ...current, colors: [...current.colors, { name: "", image: "" }] }));
+  const removeColor = (index: number) => setForm((current) => current && ({ ...current, colors: current.colors.filter((_, itemIndex) => itemIndex !== index) }));
   const addImage = () => setForm((current) => current && ({ ...current, images: [...current.images, ""] }));
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
   return <div className="bd-content">
@@ -683,10 +709,10 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
         <label className="bd-switch-row"><input type="checkbox" checked={form.reviewsEnabled} onChange={(event) => setForm({ ...form, reviewsEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Accept customer reviews</strong><small>Delivered-order customers can review this product (the store-wide switch in the Reviews tab must also be on).</small></span></label>
       </section>
       <section className="bd-bundle-editor">
-        <header><div><strong>Color and size options</strong><small>Optional. Add one option per line; leave either field empty when it does not apply.</small></div></header>
+        <header><div><strong>Colors and sizes</strong><small>Optional. Colors need a swatch image URL; add sizes one per line.</small></div><button type="button" className="bd-button secondary compact" onClick={addColor} disabled={form.colors.length >= 30}><Plus size={14} /> Add color</button></header>
+        {form.colors.map((color, index) => <div className="bd-color-row" key={`color-${index}`}><ColorPreview src={color.image} /><label><span>Color {index + 1}</span><input maxLength={40} placeholder="e.g. Midnight black" value={color.name} onChange={(event) => setColor(index, { name: event.target.value })} /></label><label><span>Swatch image URL</span><input type="url" placeholder="https://example.com/black-variant.jpg" value={color.image} onChange={(event) => setColor(index, { image: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeColor(index)} aria-label={`Remove color ${color.name || index + 1}`}><Trash2 size={15} /></button></div>)}
         <div className="bd-form-grid">
-          <label>Colors<textarea maxLength={1229} placeholder={"Black\nSilver\nRose Gold"} value={form.colorsText} onChange={(event) => setForm({ ...form, colorsText: event.target.value })} /></label>
-          <label>Sizes<textarea maxLength={1229} placeholder={"Small\nMedium\nLarge"} value={form.sizesText} onChange={(event) => setForm({ ...form, sizesText: event.target.value })} /></label>
+          <label>Sizes<textarea maxLength={1229} placeholder={"S\nM\nL\nXL"} value={form.sizesText} onChange={(event) => setForm({ ...form, sizesText: event.target.value })} /></label>
         </div>
       </section>
       <section className="bd-bundle-editor"><header><div><strong>Bundles</strong><small>Offers like "2 for $69". The price is the total for that many units. Leave empty for normal 1, 2, 3 quantity choices.</small></div><button type="button" className="bd-button secondary compact" onClick={addBundle} disabled={form.bundles.length >= 6}><Plus size={14} /> Add bundle</button></header>{form.bundles.map((bundle, index) => {

@@ -197,12 +197,13 @@ components:
         badge: { type: string, maxLength: 24 }
     Product:
       type: object
-      required: [id, name, category, description, price, compareAtPrice, rating, reviewCount, stock, images, highlights, bogoEnabled, reviewsEnabled, bundles, colors, sizes]
+      required: [id, name, category, description, price, compareAtPrice, rating, reviewCount, stock, images, highlights, bogoEnabled, reviewsEnabled, bundles, colors, colorImages, sizes]
       properties:
         bogoEnabled: { type: boolean }
         reviewsEnabled: { type: boolean }
         bundles: { type: array, items: { $ref: '#/components/schemas/Bundle' } }
         colors: { type: array, items: { type: string, maxLength: 40 } }
+        colorImages: { type: array, items: { type: string, format: uri } }
         sizes: { type: array, items: { type: string, maxLength: 40 } }
         id: { type: string }
         name: { type: string }
@@ -227,6 +228,7 @@ components:
         reviewsEnabled: { type: boolean }
         bundles: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Bundle' } }
         colors: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 40 } }
+        colorImages: { type: array, maxItems: 30, items: { type: string, format: uri } }
         sizes: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 40 } }
         name: { type: string, minLength: 1 }
         category: { type: string, minLength: 1 }
@@ -249,6 +251,7 @@ components:
         reviewsEnabled: { type: boolean }
         bundles: { type: array, maxItems: 6, items: { $ref: '#/components/schemas/Bundle' } }
         colors: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 40 } }
+        colorImages: { type: array, maxItems: 30, items: { type: string, format: uri } }
         sizes: { type: array, maxItems: 30, items: { type: string, minLength: 1, maxLength: 40 } }
         name: { type: string, minLength: 1 }
         category: { type: string, minLength: 1 }

@@ -43,6 +43,7 @@ export const ListProductsResponseItem = zod.object({
   "reviewsEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
+  "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40))
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
@@ -82,6 +83,7 @@ export const CreateProductBody = zod.object({
   "reviewsEnabled": zod.boolean().optional(),
   "bundles": zod.array(BundleSchema).max(6).optional(),
   "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "colorImages": zod.array(zod.string().url()).max(30).optional(),
   "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
 })
 
@@ -101,6 +103,7 @@ export const CreateProductResponse = zod.object({
   "reviewsEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
+  "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40))
 })
 
@@ -143,6 +146,7 @@ export const UpdateProductBody = zod.object({
   "reviewsEnabled": zod.boolean().optional(),
   "bundles": zod.array(BundleSchema).max(6).optional(),
   "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "colorImages": zod.array(zod.string().url()).max(30).optional(),
   "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
 })
 
@@ -162,6 +166,7 @@ export const UpdateProductResponse = zod.object({
   "reviewsEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
+  "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40))
 })
 

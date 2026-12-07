@@ -107,7 +107,49 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
 
       <main>
         <section className="hero wrap">
-          <Gallery product={product} />
+          <div className="product-gallery-column">
+            <Gallery product={product} />
+            {(product.colors.length > 0 || product.sizes.length > 0) && (
+              <div className="variant-options">
+                {product.colors.length > 0 && (
+                  <section className="variant-group" aria-labelledby="color-label">
+                    <h2 id="color-label">Color{selectedColor ? `: ${selectedColor}` : ""}</h2>
+                    <div className="variant-colors">
+                      {product.colors.map((color, index) => {
+                        const image = product.colorImages?.[index];
+                        return (
+                          <button
+                            key={color}
+                            type="button"
+                            className={image ? "variant-color" : "variant-color image-failed"}
+                            aria-label={`Choose ${color}`}
+                            aria-pressed={selectedColor === color}
+                            onClick={() => setSelectedColor(color)}
+                          >
+                            {image
+                              ? <img src={image} alt="" onError={(event) => { event.currentTarget.style.display = "none"; event.currentTarget.parentElement?.classList.add("image-failed"); }} />
+                              : null}
+                            <span className="variant-color-fallback" aria-hidden="true">{color.slice(0, 1)}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </section>
+                )}
+                {product.sizes.length > 0 && (
+                  <section className="variant-group" aria-labelledby="size-label">
+                    <h2 id="size-label">Size{selectedSize ? `: ${selectedSize}` : ""}</h2>
+                    <div className="variant-sizes">
+                      {product.sizes.map((size) => (
+                        <button key={size} type="button" aria-pressed={selectedSize === size} onClick={() => setSelectedSize(size)}>{size}</button>
+                      ))}
+                    </div>
+                  </section>
+                )}
+                {missingOptions && <small className="variant-hint">Choose {product.colors.length > 0 && !selectedColor ? "a color" : ""}{product.colors.length > 0 && !selectedColor && product.sizes.length > 0 && !selectedSize ? " and " : ""}{product.sizes.length > 0 && !selectedSize ? "a size" : ""} to continue.</small>}
+              </div>
+            )}
+          </div>
           <div className="buy">
             <span className="kicker">{product.category}</span>
             <h1>{product.name}</h1>
@@ -120,30 +162,6 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
             </div>
             <p className="lead">{product.description}</p>
             <ul className="ticks">{product.highlights.map((item) => <li key={item}><Check size={14} />{item}</li>)}</ul>
-
-            {(product.colors.length > 0 || product.sizes.length > 0) && (
-              <div className="variant-options">
-                {product.colors.length > 0 && (
-                  <label className="fld" htmlFor="product-color">
-                    <span>Color</span>
-                    <select id="product-color" required value={selectedColor} onChange={(event) => setSelectedColor(event.target.value)}>
-                      <option value="">Choose a color</option>
-                      {product.colors.map((color) => <option key={color} value={color}>{color}</option>)}
-                    </select>
-                  </label>
-                )}
-                {product.sizes.length > 0 && (
-                  <label className="fld" htmlFor="product-size">
-                    <span>Size</span>
-                    <select id="product-size" required value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}>
-                      <option value="">Choose a size</option>
-                      {product.sizes.map((size) => <option key={size} value={size}>{size}</option>)}
-                    </select>
-                  </label>
-                )}
-                {missingOptions && <small className="variant-hint">Choose {product.colors.length > 0 && !selectedColor ? "a color" : ""}{product.colors.length > 0 && !selectedColor && product.sizes.length > 0 && !selectedSize ? " and " : ""}{product.sizes.length > 0 && !selectedSize ? "a size" : ""} to continue.</small>}
-              </div>
-            )}
 
             {!soldOut && hasBundles && (
               <fieldset className="packs">

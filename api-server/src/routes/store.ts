@@ -136,6 +136,7 @@ const initialProduct: Product = {
   reviewsEnabled: true,
   bundles: [],
   colors: [],
+  colorImages: [],
   sizes: [],
   highlights: [
     "AMOLED edge-to-edge display",
@@ -164,6 +165,7 @@ const toProduct = (row: ProductRow): Product => ({
   reviewsEnabled: row.reviewsEnabled,
   bundles: row.bundles ?? [],
   colors: row.colors ?? [],
+  colorImages: row.colorImages ?? [],
   sizes: row.sizes ?? [],
 });
 
@@ -220,6 +222,7 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles jsonb NOT NULL DEFAULT '[]'::jsonb`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS colors text[] NOT NULL DEFAULT ARRAY[]::text[]`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS color_images text[] NOT NULL DEFAULT ARRAY[]::text[]`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS sizes text[] NOT NULL DEFAULT ARRAY[]::text[]`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS color text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS size text`);
@@ -292,6 +295,9 @@ const hasInvalidOptions = (values?: string[]) =>
     values.some((value) => !value.trim() || value !== value.trim()) ||
     new Set(values.map((value) => value.toLowerCase())).size !== values.length
   );
+const hasMismatchedColorImages = (colors?: string[], images?: string[]) =>
+  (colors !== undefined || images !== undefined) &&
+  (colors?.length ?? 0) !== (images?.length ?? 0);
 
 router.post("/products", requireAdminAuth, async (req, res) => {
   const parsed = CreateProductBody.safeParse(req.body);
@@ -307,6 +313,10 @@ router.post("/products", requireAdminAuth, async (req, res) => {
   }
   if (hasInvalidOptions(parsed.data.colors) || hasInvalidOptions(parsed.data.sizes)) {
     res.status(400).json({ error: "Color and size options must be non-empty, trimmed, and unique" });
+    return;
+  }
+  if (hasMismatchedColorImages(parsed.data.colors, parsed.data.colorImages)) {
+    res.status(400).json({ error: "Each color must have one matching swatch image" });
     return;
   }
 
@@ -336,6 +346,10 @@ router.patch("/products/:productId", requireAdminAuth, async (req, res) => {
   }
   if (hasInvalidOptions(body.data.colors) || hasInvalidOptions(body.data.sizes)) {
     res.status(400).json({ error: "Color and size options must be non-empty, trimmed, and unique" });
+    return;
+  }
+  if (hasMismatchedColorImages(body.data.colors, body.data.colorImages)) {
+    res.status(400).json({ error: "Each color must have one matching swatch image" });
     return;
   }
   const [row] = await db

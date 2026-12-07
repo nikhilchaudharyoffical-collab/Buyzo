@@ -79,7 +79,7 @@ pnpm run dev
 
 ## Product colors and sizes
 
-In Admin > Products, add or edit a product and enter its available colors and sizes (one option per line). Only configured options appear on that product's storefront page; selections are saved with the order and shown in order fulfillment and CSV exports. Stock is tracked as one product-wide quantity, not separately per color or size.
+In Admin > Products, add or edit a product to configure colors (each with a swatch image URL) and sizes (one option per line). The color swatches and compact size buttons appear below the product gallery; selections are saved with the order and shown in order fulfillment and CSV exports. Stock is tracked as one product-wide quantity, not separately per color or size.
 
 ## US store update (UPI and cash on delivery removed)
 

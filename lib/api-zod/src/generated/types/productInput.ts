@@ -33,5 +33,6 @@ export interface ProductInput {
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
   colors?: string[];
+  colorImages?: string[];
   sizes?: string[];
 }

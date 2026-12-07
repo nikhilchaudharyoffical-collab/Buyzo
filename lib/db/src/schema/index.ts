@@ -35,6 +35,7 @@ export const productsTable = pgTable("products", {
   // Quantity bundles, e.g. [{ quantity: 2, price: 69 }]: the total price when that many units are bought.
   bundles: jsonb("bundles").$type<{ quantity: number; price: number; label?: string; badge?: string }[]>().notNull().default([]),
   colors: text("colors").array().notNull().default([]),
+  colorImages: text("color_images").array().notNull().default([]),
   sizes: text("sizes").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()

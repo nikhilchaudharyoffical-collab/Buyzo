@@ -24,5 +24,6 @@ export interface Product {
   reviewsEnabled: boolean;
   bundles: Bundle[];
   colors: string[];
+  colorImages: string[];
   sizes: string[];
 }

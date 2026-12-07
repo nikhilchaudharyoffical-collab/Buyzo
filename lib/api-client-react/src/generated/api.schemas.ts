@@ -32,6 +32,7 @@ export interface Product {
   reviewsEnabled: boolean;
   bundles: Bundle[];
   colors: string[];
+  colorImages: string[];
   sizes: string[];
 }
 
@@ -61,6 +62,7 @@ export interface ProductInput {
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
   colors?: string[];
+  colorImages?: string[];
   sizes?: string[];
 }
 
@@ -90,6 +92,7 @@ export interface ProductUpdate {
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
   colors?: string[];
+  colorImages?: string[];
   sizes?: string[];
 }
 
