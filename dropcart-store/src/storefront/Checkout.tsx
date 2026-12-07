@@ -5,7 +5,6 @@ import {
   useCreateOrder,
   useTrackAnalyticsEvent,
   type Order,
-  type OrderInput,
   type Product,
 } from "@workspace/api-client-react";
 import { deviceHeaders, notifyOrdersChanged } from "@/lib/device";
@@ -14,12 +13,12 @@ import { DELIVERY_MAX_DAYS, POLICY_LINKS, daysFromNow, deliveryWindow, longDate,
 
 const EMPTY = { name: "", phone: "", street: "", apt: "", city: "", state: "", zip: "" };
 
-function Summary({ product, quantity, free, total }: { product: Product; quantity: number; free: number; total: number }) {
+function Summary({ product, quantity, free, total, color, size }: { product: Product; quantity: number; free: number; total: number; color?: string | null; size?: string | null }) {
   return (
     <div className="sum">
       <div className="sum-item">
         <img src={product.images[0]} alt="" />
-        <div><strong>{product.name}</strong><span>Qty {quantity}{free > 0 ? ` + ${free} free` : ""}</span></div>
+        <div><strong>{product.name}</strong><span>Qty {quantity}{free > 0 ? ` + ${free} free` : ""}</span>{(color || size) && <small className="sum-variant">{[color && `Color: ${color}`, size && `Size: ${size}`].filter(Boolean).join(" · ")}</small>}</div>
         <b>{money(total)}</b>
       </div>
       <dl>
@@ -30,8 +29,8 @@ function Summary({ product, quantity, free, total }: { product: Product; quantit
   );
 }
 
-export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
-  product: Product; initialQuantity: number; checkoutOpen: boolean; onClose: () => void;
+export function Checkout({ product, initialQuantity, color, size, checkoutOpen, onClose }: {
+  product: Product; initialQuantity: number; color?: string; size?: string; checkoutOpen: boolean; onClose: () => void;
 }) {
   const [step, setStep] = useState<"shipping" | "payment">("shipping");
   const [form, setForm] = useState(EMPTY);
@@ -91,6 +90,8 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
         data: {
           productId: product.id,
           productName: product.name,
+          color,
+          size,
           quantity,
           total,
           paymentMethod: OrderInputPaymentMethod.PAYPAL,
@@ -98,7 +99,7 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
           customerName: form.name.trim(),
           customerContact: form.phone,
           address,
-        } as OrderInput,
+        },
       },
       {
         onSuccess: (created) => {
@@ -127,7 +128,7 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
             <h2>Thank you, {order.customerName.split(" ")[0]}!</h2>
             <p>Test order <strong>#{order.id}</strong> was created. No payment was taken.</p>
             <div className="invoice-printable">
-              <Summary product={product} quantity={order.quantity} free={order.freeQuantity ?? 0} total={order.total} />
+              <Summary product={product} quantity={order.quantity} free={order.freeQuantity ?? 0} total={order.total} color={order.color} size={order.size} />
               <p className="ship-to"><strong>Ship to</strong>{order.customerName}{"\n"}{order.address}</p>
               <p className="ship-to"><strong>Estimated delivery by</strong>{longDate(order.deliveryDate)}</p>
             </div>
@@ -140,7 +141,7 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
           <>
             <h2>Where should we send it?</h2>
             <p className="co-lead">We currently ship within the United States. No account needed.</p>
-            <Summary product={product} quantity={quantity} free={free} total={total} />
+            <Summary product={product} quantity={quantity} free={free} total={total} color={color} size={size} />
             <form onSubmit={next} className="co-form">
               {field("name", "Full name", { autoComplete: "name" })}
               {field("phone", "Phone number", { type: "tel", inputMode: "numeric", autoComplete: "tel-national", pattern: "[0-9]{10}", placeholder: "10-digit US number", title: "Enter a 10-digit US phone number", onChange: (event) => {
@@ -178,7 +179,7 @@ export function Checkout({ product, initialQuantity, checkoutOpen, onClose }: {
           <>
             <h2>Payment</h2>
             <p className="co-lead">Estimated delivery {deliveryWindow()}.</p>
-            <Summary product={product} quantity={quantity} free={free} total={total} />
+            <Summary product={product} quantity={quantity} free={free} total={total} color={color} size={size} />
             <p className="ship-to"><strong>Ship to</strong>{form.name}{"\n"}{address}</p>
 
             {/* PayPal goes here: render the PayPal Buttons into this element. */}

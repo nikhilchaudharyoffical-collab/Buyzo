@@ -118,7 +118,7 @@ type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "p
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
-type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[] };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "sizes"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[]; colorsText: string; sizesText: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -371,7 +371,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
 
   const matchingOrders = useMemo(() => (orders.data ?? []).filter((order) => {
     const needle = search.trim().toLowerCase();
-    return !needle || [order.id, order.customerName, order.customerContact, order.productName, order.address, order.transactionId ?? ""].some((value) => value.toLowerCase().includes(needle));
+    return !needle || [order.id, order.customerName, order.customerContact, order.productName, order.color ?? "", order.size ?? "", order.address, order.transactionId ?? ""].some((value) => value.toLowerCase().includes(needle));
   }), [orders.data, search]);
   const matchingCustomers = useMemo(() => (customers.data ?? []).filter((customer) => [customer.name, customer.contact, customer.address].some((value) => value.toLowerCase().includes(search.trim().toLowerCase()))), [customers.data, search]);
 
@@ -541,7 +541,7 @@ function OrderTable({ rows, compact = false, selected = [], onToggle, onStatus, 
     {!compact && onToggle && <td><input className="bd-check" type="checkbox" checked={selected.includes(order.id)} onChange={() => onToggle(order.id)} aria-label={`Select order ${order.id}`} /></td>}
     <td><strong>#{order.id}</strong><small>{dateTime(order.createdAt)}</small></td>
     <td><strong>{order.customerName}</strong><small>{order.customerContact}</small></td>
-    <td><strong>{order.productName}</strong><small>{order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · PayPal</small>{order.transactionId && <small className="bd-txn">Txn {order.transactionId}</small>}<OrderFlags order={order} /><small className={order.paidAt ? "bd-paid" : "bd-unpaid"}>{order.paidAt ? `Paid ${dateTime(order.paidAt)}` : "Payment not received"}</small></td>
+    <td><strong>{order.productName}</strong><small>{order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · PayPal</small>{(order.color || order.size) && <small>{[order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ")}</small>}{order.transactionId && <small className="bd-txn">Txn {order.transactionId}</small>}<OrderFlags order={order} /><small className={order.paidAt ? "bd-paid" : "bd-unpaid"}>{order.paidAt ? `Paid ${dateTime(order.paidAt)}` : "Payment not received"}</small></td>
     <td><strong>{currency(order.total)}</strong><small>Delivery {dateOnly(order.deliveryDate)}</small></td>
     <td>{onStatus ? <select className={`bd-order-status ${order.status.toLowerCase()}`} value={order.status} disabled={pending} onChange={(event) => onStatus({ id: order.id, status: event.target.value as OrderStatus })}><option>Processing</option><option>Confirmed</option><option>Shipped</option><option>Delivered</option><option>Cancelled</option></select> : <span className={`bd-status-pill ${order.status.toLowerCase()}`}>{order.status}</span>}</td>
     <td><div className="bd-row-actions">{!compact && <SupplierCopy order={order} />}<button className="bd-button secondary compact" onClick={() => setReceiptId(order.id)} aria-label={`Open receipt for order ${order.id}`}><Receipt size={14} /> Receipt</button>{!compact && onDelete && <button className="bd-icon-button subtle-danger" onClick={() => onDelete(order.id)} disabled={pending} aria-label={`Delete order ${order.id}`} title="Delete order"><Trash2 size={15} /></button>}</div></td>
@@ -553,7 +553,7 @@ function SupplierCopy({ order }: { order: Order }) {
   const [state, setState] = useState<"idle" | "done" | "failed">("idle");
   const copy = async () => {
     const units = order.quantity + (order.freeQuantity ?? 0);
-    const text = [`Order #${order.id}`, `Product: ${order.productName}`, `Units to ship: ${units}`, "", order.customerName, order.address, `Phone: ${order.customerContact}`].join("\n");
+    const text = [`Order #${order.id}`, `Product: ${order.productName}`, ...(order.color ? [`Color: ${order.color}`] : []), ...(order.size ? [`Size: ${order.size}`] : []), `Units to ship: ${units}`, "", order.customerName, order.address, `Phone: ${order.customerContact}`].join("\n");
     try { await navigator.clipboard.writeText(text); setState("done"); } catch { setState("failed"); }
     window.setTimeout(() => setState("idle"), 1800);
   };
@@ -609,6 +609,8 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       bogoEnabled: product?.bogoEnabled ?? false,
       reviewsEnabled: product?.reviewsEnabled ?? true,
       bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
+      colorsText: (product?.colors ?? []).join("\n"),
+      sizesText: (product?.sizes ?? []).join("\n"),
     });
     setFormError("");
   };
@@ -630,9 +632,26 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       bundles.push({ quantity, price, ...(bundle.label.trim() ? { label: bundle.label.trim() } : {}), ...(bundle.badge.trim() ? { badge: bundle.badge.trim() } : {}) });
     }
     bundles.sort((a, b) => a.quantity - b.quantity);
+    const toOptions = (text: string) => {
+      const seen = new Set<string>();
+      return text.split("\n").map((value) => value.trim()).filter((value) => {
+        const key = value.toLowerCase();
+        if (!value || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+    };
+    const colors = toOptions(form.colorsText);
+    const sizes = toOptions(form.sizesText);
+    if ([...colors, ...sizes].some((value) => value.length > 40) || colors.length > 30 || sizes.length > 30) {
+      setFormError("Add up to 30 colors and 30 sizes. Each option can be up to 40 characters.");
+      return;
+    }
     try {
       await saveProduct({ id: editingId, data: {
         ...form,
+        colors,
+        sizes,
         bundles,
         price: Number(form.price),
         compareAtPrice: Number(form.compareAtPrice),
@@ -656,12 +675,19 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed in the live database.</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
-    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
+    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
       <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label><label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label><label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
       <section className="bd-switches" aria-label="Product options">
         <label className="bd-switch-row"><input type="checkbox" checked={form.bogoEnabled} onChange={(event) => setForm({ ...form, bogoEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Buy 1 Get 1 Free</strong><small>Every unit bought brings one free unit. Both come out of stock, and the customer sees it at billing.</small></span></label>
         <label className="bd-switch-row"><input type="checkbox" checked={form.reviewsEnabled} onChange={(event) => setForm({ ...form, reviewsEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Accept customer reviews</strong><small>Delivered-order customers can review this product (the store-wide switch in the Reviews tab must also be on).</small></span></label>
+      </section>
+      <section className="bd-bundle-editor">
+        <header><div><strong>Color and size options</strong><small>Optional. Add one option per line; leave either field empty when it does not apply.</small></div></header>
+        <div className="bd-form-grid">
+          <label>Colors<textarea maxLength={1229} placeholder={"Black\nSilver\nRose Gold"} value={form.colorsText} onChange={(event) => setForm({ ...form, colorsText: event.target.value })} /></label>
+          <label>Sizes<textarea maxLength={1229} placeholder={"Small\nMedium\nLarge"} value={form.sizesText} onChange={(event) => setForm({ ...form, sizesText: event.target.value })} /></label>
+        </div>
       </section>
       <section className="bd-bundle-editor"><header><div><strong>Bundles</strong><small>Offers like "2 for $69". The price is the total for that many units. Leave empty for normal 1, 2, 3 quantity choices.</small></div><button type="button" className="bd-button secondary compact" onClick={addBundle} disabled={form.bundles.length >= 6}><Plus size={14} /> Add bundle</button></header>{form.bundles.map((bundle, index) => {
         const quantity = Number(bundle.quantity); const price = Number(bundle.price); const regular = Number(form.price) * quantity;

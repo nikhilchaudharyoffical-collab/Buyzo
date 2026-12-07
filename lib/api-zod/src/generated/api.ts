@@ -41,7 +41,9 @@ export const ListProductsResponseItem = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "bundles": zod.array(BundleSchema)
+  "bundles": zod.array(BundleSchema),
+  "colors": zod.array(zod.string().max(40)),
+  "sizes": zod.array(zod.string().max(40))
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
 
@@ -78,7 +80,9 @@ export const CreateProductBody = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean().optional(),
   "reviewsEnabled": zod.boolean().optional(),
-  "bundles": zod.array(BundleSchema).max(6).optional()
+  "bundles": zod.array(BundleSchema).max(6).optional(),
+  "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
 })
 
 export const CreateProductResponse = zod.object({
@@ -95,7 +99,9 @@ export const CreateProductResponse = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "bundles": zod.array(BundleSchema)
+  "bundles": zod.array(BundleSchema),
+  "colors": zod.array(zod.string().max(40)),
+  "sizes": zod.array(zod.string().max(40))
 })
 
 
@@ -135,7 +141,9 @@ export const UpdateProductBody = zod.object({
   "highlights": zod.array(zod.string()).optional(),
   "bogoEnabled": zod.boolean().optional(),
   "reviewsEnabled": zod.boolean().optional(),
-  "bundles": zod.array(BundleSchema).max(6).optional()
+  "bundles": zod.array(BundleSchema).max(6).optional(),
+  "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
 })
 
 export const UpdateProductResponse = zod.object({
@@ -152,7 +160,9 @@ export const UpdateProductResponse = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "bundles": zod.array(BundleSchema)
+  "bundles": zod.array(BundleSchema),
+  "colors": zod.array(zod.string().max(40)),
+  "sizes": zod.array(zod.string().max(40))
 })
 
 
@@ -173,6 +183,8 @@ export const ListOrdersResponseItem = zod.object({
   "id": zod.string(),
   "productId": zod.string(),
   "productName": zod.string(),
+  "color": zod.string().nullable(),
+  "size": zod.string().nullable(),
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),
@@ -210,6 +222,8 @@ export const createOrderBodyAddressMin = 5;
 export const CreateOrderBody = zod.object({
   "productId": zod.string(),
   "productName": zod.string(),
+  "color": zod.string().max(40).optional(),
+  "size": zod.string().max(40).optional(),
   "quantity": zod.number().int().min(1),
   "total": zod.number().min(createOrderBodyTotalMin),
   "paymentMethod": zod.enum(['PAYPAL']),
@@ -223,6 +237,8 @@ export const CreateOrderResponse = zod.object({
   "id": zod.string(),
   "productId": zod.string(),
   "productName": zod.string(),
+  "color": zod.string().nullable(),
+  "size": zod.string().nullable(),
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),
@@ -258,6 +274,8 @@ export const UpdateOrderResponse = zod.object({
   "id": zod.string(),
   "productId": zod.string(),
   "productName": zod.string(),
+  "color": zod.string().nullable(),
+  "size": zod.string().nullable(),
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),

@@ -10,6 +10,8 @@ import type { OrderInputPaymentMethod } from './orderInputPaymentMethod';
 export interface OrderInput {
   productId: string;
   productName: string;
+  color?: string;
+  size?: string;
   /** @minimum 1 */
   quantity: number;
   /** @minimum 0 */

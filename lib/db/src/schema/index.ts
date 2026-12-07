@@ -34,6 +34,8 @@ export const productsTable = pgTable("products", {
   reviewsEnabled: boolean("reviews_enabled").notNull().default(true),
   // Quantity bundles, e.g. [{ quantity: 2, price: 69 }]: the total price when that many units are bought.
   bundles: jsonb("bundles").$type<{ quantity: number; price: number; label?: string; badge?: string }[]>().notNull().default([]),
+  colors: text("colors").array().notNull().default([]),
+  sizes: text("sizes").array().notNull().default([]),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),
@@ -43,6 +45,8 @@ export const ordersTable = pgTable("orders", {
   id: text("id").primaryKey(),
   productId: text("product_id").notNull(),
   productName: text("product_name").notNull(),
+  color: text("color"),
+  size: text("size"),
   quantity: integer("quantity").notNull(),
   total: real("total").notNull(),
   paymentMethod: text("payment_method").notNull(),

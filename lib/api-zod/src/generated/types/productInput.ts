@@ -32,4 +32,6 @@ export interface ProductInput {
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
+  colors?: string[];
+  sizes?: string[];
 }

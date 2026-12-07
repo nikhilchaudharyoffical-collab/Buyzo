@@ -79,6 +79,10 @@ a { color: inherit; text-decoration: none; }
 .packs input { accent-color: var(--orange-deep); width: 18px; height: 18px; margin: 0; }
 .packs label span { flex: 1; display: grid; gap: 2px; }
 .packs small { color: var(--muted); font-size: 12px; }
+.variant-options { display: grid; gap: 12px; margin: 0 0 18px; }
+.variant-options select { width: 100%; min-height: 46px; padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px; background: #fff; font-size: 16px; }
+.variant-options select:focus-visible { outline: 2px solid var(--orange-deep); outline-offset: 2px; }
+.variant-hint { color: var(--orange-deep); font-size: 12px; }
 .low { color: var(--orange-deep); font-weight: 700; font-size: 14px; margin: 0 0 10px; }
 .cta-note { display: flex; justify-content: center; align-items: center; gap: 6px; color: var(--muted); font-size: 12.5px; margin: 11px 0 22px; }
 .track { list-style: none; margin: 0; padding: 18px 8px; display: grid; grid-template-columns: repeat(3, 1fr); background: #fff; border: 1px solid var(--line); border-radius: 20px; text-align: center; }
@@ -163,6 +167,7 @@ a { color: inherit; text-decoration: none; }
 .sum { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 14px; margin-bottom: 16px; text-align: left; }
 .sum-item { display: flex; align-items: center; gap: 12px; } .sum-item img { width: 54px; height: 54px; border-radius: 12px; object-fit: cover; }
 .sum-item div { flex: 1; display: grid; font-size: 14px; } .sum-item span { color: var(--muted); font-size: 12px; }
+.sum-item .sum-variant { color: var(--muted); font-size: 12px; }
 .sum dl { margin: 12px 0 0; padding-top: 10px; border-top: 1px dashed var(--line); display: grid; gap: 6px; font-size: 13px; }
 .sum dl div { display: flex; justify-content: space-between; } .sum dd { margin: 0; } .sum .good { color: var(--green); font-weight: 700; } .sum .grand { font-weight: 800; font-size: 17px; }
 .co-form { display: grid; gap: 11px; }

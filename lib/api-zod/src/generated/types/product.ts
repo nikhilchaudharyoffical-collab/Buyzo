@@ -23,4 +23,6 @@ export interface Product {
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
   bundles: Bundle[];
+  colors: string[];
+  sizes: string[];
 }

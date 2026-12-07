@@ -12,6 +12,8 @@ export interface Order {
   id: string;
   productId: string;
   productName: string;
+  color: string | null;
+  size: string | null;
   quantity: number;
   freeQuantity?: number;
   total: number;

@@ -135,6 +135,8 @@ const initialProduct: Product = {
   bogoEnabled: false,
   reviewsEnabled: true,
   bundles: [],
+  colors: [],
+  sizes: [],
   highlights: [
     "AMOLED edge-to-edge display",
     "7-day battery with fast magnetic charging",
@@ -161,12 +163,16 @@ const toProduct = (row: ProductRow): Product => ({
   bogoEnabled: row.bogoEnabled,
   reviewsEnabled: row.reviewsEnabled,
   bundles: row.bundles ?? [],
+  colors: row.colors ?? [],
+  sizes: row.sizes ?? [],
 });
 
 export const toOrder = (row: OrderRow): Order => ({
   id: row.id,
   productId: row.productId,
   productName: row.productName,
+  color: row.color ?? null,
+  size: row.size ?? null,
   quantity: row.quantity,
   freeQuantity: row.freeQuantity ?? 0,
   total: row.total,
@@ -213,6 +219,10 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bogo_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles jsonb NOT NULL DEFAULT '[]'::jsonb`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS colors text[] NOT NULL DEFAULT ARRAY[]::text[]`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS sizes text[] NOT NULL DEFAULT ARRAY[]::text[]`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS color text`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS size text`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS store_settings (key text PRIMARY KEY, value text NOT NULL)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_audit (id text PRIMARY KEY, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL)`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS orders_device_hash_idx ON orders (device_hash)`);
@@ -277,6 +287,11 @@ router.get("/products", async (_req, res) => {
 /** Each bundle must be for a different quantity. */
 const hasDuplicateBundles = (bundles?: { quantity: number }[]) =>
   !!bundles && new Set(bundles.map((item) => item.quantity)).size !== bundles.length;
+const hasInvalidOptions = (values?: string[]) =>
+  !!values && (
+    values.some((value) => !value.trim() || value !== value.trim()) ||
+    new Set(values.map((value) => value.toLowerCase())).size !== values.length
+  );
 
 router.post("/products", requireAdminAuth, async (req, res) => {
   const parsed = CreateProductBody.safeParse(req.body);
@@ -288,6 +303,10 @@ router.post("/products", requireAdminAuth, async (req, res) => {
   }
   if (hasDuplicateBundles(parsed.data.bundles)) {
     res.status(400).json({ error: "Each bundle needs a different quantity" });
+    return;
+  }
+  if (hasInvalidOptions(parsed.data.colors) || hasInvalidOptions(parsed.data.sizes)) {
+    res.status(400).json({ error: "Color and size options must be non-empty, trimmed, and unique" });
     return;
   }
 
@@ -313,6 +332,10 @@ router.patch("/products/:productId", requireAdminAuth, async (req, res) => {
   }
   if (hasDuplicateBundles(body.data.bundles)) {
     res.status(400).json({ error: "Each bundle needs a different quantity" });
+    return;
+  }
+  if (hasInvalidOptions(body.data.colors) || hasInvalidOptions(body.data.sizes)) {
+    res.status(400).json({ error: "Color and size options must be non-empty, trimmed, and unique" });
     return;
   }
   const [row] = await db
@@ -393,6 +416,12 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
         .where(eq(productsTable.id, input.productId))
         .for("update");
       if (!product) throw new OrderError(404, "This product is no longer available");
+      if (product.colors.length ? !input.color || !product.colors.includes(input.color) : input.color) {
+        throw new OrderError(400, "Choose a valid color for this product");
+      }
+      if (product.sizes.length ? !input.size || !product.sizes.includes(input.size) : input.size) {
+        throw new OrderError(400, "Choose a valid size for this product");
+      }
       // Buy 1 get 1 free: every unit bought brings one free unit, so both come out of stock.
       const freeQuantity = product.bogoEnabled ? input.quantity : 0;
       const units = input.quantity + freeQuantity;

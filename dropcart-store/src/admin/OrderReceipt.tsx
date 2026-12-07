@@ -134,7 +134,8 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   });
   y += 28;
   ctx.font = `600 16px ${FONT}`;
-  const itemLines = wrap(ctx, order.productName, colQty - left - 40);
+  const itemDescription = [order.productName, order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ");
+  const itemLines = wrap(ctx, itemDescription, colQty - left - 40);
   const itemY = y;
   add(() => {
     itemLines.forEach((line, i) => text(line, left, itemY + i * 22, `600 16px ${FONT}`, "#17251f"));
@@ -274,7 +275,7 @@ export function OrderReceipt({ order, onClose, onStatus, pending = false }: {
 
           <section className="bd-receipt-items">
             <div className="bd-receipt-row head"><span>ITEM</span><span>QTY</span><span>AMOUNT</span></div>
-            <div className="bd-receipt-row"><strong>{order.productName}</strong><span>{order.quantity}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""}</span><strong>{money(order.total)}</strong></div>
+            <div className="bd-receipt-row"><strong>{[order.productName, order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ")}</strong><span>{order.quantity}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""}</span><strong>{money(order.total)}</strong></div>
           </section>
 
           <dl className="bd-receipt-details">

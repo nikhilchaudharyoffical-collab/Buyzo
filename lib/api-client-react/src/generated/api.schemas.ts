@@ -31,6 +31,8 @@ export interface Product {
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
   bundles: Bundle[];
+  colors: string[];
+  sizes: string[];
 }
 
 export interface ProductInput {
@@ -58,6 +60,8 @@ export interface ProductInput {
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
+  colors?: string[];
+  sizes?: string[];
 }
 
 export interface ProductUpdate {
@@ -85,6 +89,8 @@ export interface ProductUpdate {
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
   bundles?: Bundle[];
+  colors?: string[];
+  sizes?: string[];
 }
 
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
@@ -109,6 +115,8 @@ export interface Order {
   id: string;
   productId: string;
   productName: string;
+  color: string | null;
+  size: string | null;
   quantity: number;
   freeQuantity?: number;
   total: number;
@@ -140,6 +148,8 @@ export const OrderInputPaymentMethod = {
 export interface OrderInput {
   productId: string;
   productName: string;
+  color?: string;
+  size?: string;
   /** @minimum 1 */
   quantity: number;
   /** @minimum 0 */

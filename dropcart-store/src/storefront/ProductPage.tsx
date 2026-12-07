@@ -49,6 +49,8 @@ export function ProductPage() {
 function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { product: Product; others: Product[]; checkoutOpen: boolean; onSelect: (id: string) => void; onBuyClick: () => void }) {
   const reviews = useReviews(product.id);
   const [quantity, setQuantity] = useState(1);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
   const [open, setOpen] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
   const cta = useRef<HTMLButtonElement>(null);
@@ -73,7 +75,10 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
   const total = priceFor(product, chosen);
   const fullPrice = product.compareAtPrice * chosen;
   const saving = Math.max(0, fullPrice - total);
+  const missingOptions = (product.colors.length > 0 && !selectedColor) || (product.sizes.length > 0 && !selectedSize);
+  const purchaseDisabled = soldOut || missingOptions;
   const buy = () => {
+    if (missingOptions) return;
     onBuyClick();
     setOpen(true);
   };
@@ -96,7 +101,7 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
         <div className="wrap hdr-in">
           <a href={import.meta.env.BASE_URL} className="hdr-logo"><img src={logo} alt="BuyDo" /></a>
           <nav aria-label="Page sections"><a href="#why">Why you'll love it</a><a href="#ratings">Reviews</a><a href="#faq">FAQ</a></nav>
-          <div className="hdr-end"><MyOrdersButton /><button className="btn small" onClick={buy} disabled={soldOut}>Buy now</button></div>
+          <div className="hdr-end"><MyOrdersButton /><button className="btn small" onClick={buy} disabled={purchaseDisabled}>Buy now</button></div>
         </div>
       </header>
 
@@ -115,6 +120,30 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
             </div>
             <p className="lead">{product.description}</p>
             <ul className="ticks">{product.highlights.map((item) => <li key={item}><Check size={14} />{item}</li>)}</ul>
+
+            {(product.colors.length > 0 || product.sizes.length > 0) && (
+              <div className="variant-options">
+                {product.colors.length > 0 && (
+                  <label className="fld" htmlFor="product-color">
+                    <span>Color</span>
+                    <select id="product-color" required value={selectedColor} onChange={(event) => setSelectedColor(event.target.value)}>
+                      <option value="">Choose a color</option>
+                      {product.colors.map((color) => <option key={color} value={color}>{color}</option>)}
+                    </select>
+                  </label>
+                )}
+                {product.sizes.length > 0 && (
+                  <label className="fld" htmlFor="product-size">
+                    <span>Size</span>
+                    <select id="product-size" required value={selectedSize} onChange={(event) => setSelectedSize(event.target.value)}>
+                      <option value="">Choose a size</option>
+                      {product.sizes.map((size) => <option key={size} value={size}>{size}</option>)}
+                    </select>
+                  </label>
+                )}
+                {missingOptions && <small className="variant-hint">Choose {product.colors.length > 0 && !selectedColor ? "a color" : ""}{product.colors.length > 0 && !selectedColor && product.sizes.length > 0 && !selectedSize ? " and " : ""}{product.sizes.length > 0 && !selectedSize ? "a size" : ""} to continue.</small>}
+              </div>
+            )}
 
             {!soldOut && hasBundles && (
               <fieldset className="packs">
@@ -145,7 +174,7 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
             )}
 
             {product.stock <= 10 && !soldOut && <p className="low">Only {product.stock} left in stock</p>}
-            <button ref={cta} className="btn wide big" onClick={buy} disabled={soldOut}>
+            <button ref={cta} className="btn wide big" onClick={buy} disabled={purchaseDisabled}>
               {soldOut ? "Sold out" : <>Buy now · {money(total)} <ArrowRight size={19} /></>}
             </button>
             <p className="cta-note"><LockKeyhole size={13} /> {checkoutOpen ? "Test mode: no payment is taken" : "PayPal checkout coming soon"}</p>
@@ -224,10 +253,10 @@ function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { 
       <div className={`sticky ${showSticky && !open ? "show" : ""}`}>
         <img src={product.images[0]} alt="" />
         <div><b>{product.name}</b><span>{money(total)}{saving > 0 && <s>{money(fullPrice)}</s>}</span></div>
-        <button className="btn" onClick={buy} disabled={soldOut}>{soldOut ? "Sold out" : "Buy now"}</button>
+        <button className="btn" onClick={buy} disabled={purchaseDisabled}>{soldOut ? "Sold out" : "Buy now"}</button>
       </div>
 
-      {open && <Checkout product={product} initialQuantity={chosen} checkoutOpen={checkoutOpen} onClose={close} />}
+      {open && <Checkout product={product} initialQuantity={chosen} color={selectedColor || undefined} size={selectedSize || undefined} checkoutOpen={checkoutOpen} onClose={close} />}
     </div>
   );
 }
