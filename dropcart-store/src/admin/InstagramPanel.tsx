@@ -140,8 +140,8 @@ function SetupCard({ message, onRetry }: { message: string; onRetry: () => void 
     <p className="ig-setup-msg">{message}</p>
     <ol>
       <li>Start the <b>ig-bot</b> service (see <code>ig-bot/README.md</code>) on your PC or a server.</li>
-      <li>Make it reachable on the internet (Cloudflare Tunnel is free).</li>
-      <li>On Render, add <code>IG_BOT_URL</code> (its address) and <code>IG_BOT_TOKEN</code> (the same secret as in the bot).</li>
+      <li>On Render, add <code>IG_BOT_TOKEN</code>, the same secret that is in the bot's <code>.env</code>.</li>
+      <li>The bot finds your store by itself and this page connects within a minute.</li>
     </ol>
     <button className="bd-button primary" onClick={onRetry}><RefreshCw size={15} /> Check again</button>
   </div>;

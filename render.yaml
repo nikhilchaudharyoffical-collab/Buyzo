@@ -23,7 +23,7 @@ services:
         sync: false
       - key: CHECKOUT_TEST_MODE
         value: "false"
-      # Instagram automation (the ig-bot Python service, see ig-bot/README.md)
+      # Instagram automation (ig-bot service, see ig-bot/README.md). IG_BOT_URL is optional: the bot registers its own address.
       - key: IG_BOT_URL
         sync: false
       - key: IG_BOT_TOKEN
