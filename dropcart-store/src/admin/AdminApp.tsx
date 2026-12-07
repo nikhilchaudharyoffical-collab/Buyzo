@@ -8,6 +8,7 @@ import {
   BarChart3,
   Boxes,
   CalendarDays,
+  Camera,
   Check,
   ChevronDown,
   CircleDollarSign,
@@ -52,6 +53,7 @@ import { OrderReceipt } from "./OrderReceipt";
 import { ReturnsView, countReturnWork } from "./ReturnsView";
 import { ReviewsView, type AdminReview } from "./ReviewsView";
 import { FreshStart } from "./FreshStart";
+import { InstagramPanel } from "./InstagramPanel";
 import "./AdminApp.css";
 
 type Kpis = {
@@ -112,7 +114,7 @@ type DatabaseOverview = {
   sizes: { name: string; bytes: number }[];
 };
 
-type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "data";
+type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "data";
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
@@ -395,6 +397,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
     { id: "reviews", label: "Reviews", icon: MessageSquareText },
     { id: "customers", label: "Customers", icon: Users },
     { id: "products", label: "Products", icon: Package },
+    { id: "instagram", label: "Instagram", icon: Camera },
     { id: "data", label: "Data tools", icon: Database },
   ];
 
@@ -426,6 +429,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
         {tab === "reviews" && <ReviewsView reviewsEnabled={settings.data?.reviewsEnabled} onToggleReviews={reviewsSwitch.mutate} switching={reviewsSwitch.isPending} reviews={reviews.data ?? []} loading={reviews.isLoading} error={reviews.error} pending={reviewVisibility.isPending || reviewDelete.isPending} onVisibility={reviewVisibility.mutate} onDelete={reviewDelete.mutate} />}
         {tab === "customers" && <CustomersView customers={matchingCustomers} loading={customers.isLoading} error={customers.error} search={search} setSearch={setSearch} />}
         {tab === "products" && <ProductsView products={products.data ?? []} loading={products.isLoading} error={products.error} saveProduct={saveProduct.mutateAsync} deleteProduct={deleteProduct.mutate} pending={saveProduct.isPending || deleteProduct.isPending} />}
+        {tab === "instagram" && <InstagramPanel />}
         {tab === "data" && <DataTools database={database.data} loading={database.isLoading} error={database.error} purge={purge.mutateAsync} pending={purge.isPending} />}
         <footer className="bd-footer">BuyDo store operations <span>Updated {analytics.data?.generatedAt ? dateTime(analytics.data.generatedAt) : "when data loads"}</span></footer>
       </main>

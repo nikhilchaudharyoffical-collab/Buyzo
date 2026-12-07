@@ -5,6 +5,7 @@ import adminRouter from "./admin";
 import myOrdersRouter from "./myorders";
 import reviewsRouter from "./reviews";
 import resetRouter from "./reset";
+import instagramRouter from "./instagram";
 
 const router: IRouter = Router();
 
@@ -13,6 +14,7 @@ router.use(storeRouter);
 router.use(myOrdersRouter);
 router.use(reviewsRouter);
 router.use("/admin/reset", resetRouter);
+router.use("/admin/instagram", instagramRouter);
 router.use("/admin", adminRouter);
 
 export default router;

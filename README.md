@@ -85,3 +85,7 @@ pnpm run dev
 - Put your policy files in `dropcart-store/public/policies/` (see the README there).
 - Use a fresh database. On an old one, `pnpm push` will ask to drop the removed UPI columns and tables.
 - `NOTIFY_SECRET` is no longer used.
+
+## Instagram automation
+
+Admin panel mein **Instagram** tab hai. Ye `ig-bot/` (Python, instagrapi) se chalta hai. Setup: `ig-bot/README.md`. Render par `IG_BOT_URL` aur `IG_BOT_TOKEN` set karna zaruri hai.
