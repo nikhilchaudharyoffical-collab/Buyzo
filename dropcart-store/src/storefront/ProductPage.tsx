@@ -49,8 +49,8 @@ export function ProductPage() {
 function ProductView({ product, others, checkoutOpen, onSelect, onBuyClick }: { product: Product; others: Product[]; checkoutOpen: boolean; onSelect: (id: string) => void; onBuyClick: () => void }) {
   const reviews = useReviews(product.id);
   const [quantity, setQuantity] = useState(1);
-  const [selectedColor, setSelectedColor] = useState("");
-  const [selectedSize, setSelectedSize] = useState("");
+  const [selectedColor, setSelectedColor] = useState(product.colors[0] ?? "");
+  const [selectedSize, setSelectedSize] = useState(product.sizes[0] ?? "");
   const [open, setOpen] = useState(false);
   const [showSticky, setShowSticky] = useState(false);
   const cta = useRef<HTMLButtonElement>(null);
