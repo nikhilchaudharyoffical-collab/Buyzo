@@ -453,7 +453,7 @@ function PurchaseModal({
         {confirmed ? (
           <div className="success-state">
             <div className="success-orbit"><div className="success-check"><Check size={34} /></div></div>
-            <span className="eyebrow green">{confirmedUpi ? "Order placed · UPI selected" : "Order confirmed"}</span>
+            <span className="eyebrow green">{confirmedUpi ? (confirmed.paidAt || confirmed.status === "Confirmed" ? "Order confirmed · UPI paid" : "Order placed · UPI selected") : "Order confirmed"}</span>
             <h2>You're all set, {confirmed.customerName.split(" ")[0]}.</h2>
             <p>Your order <strong>#{confirmed.id}</strong> has been placed. Keep the invoice below for your records.</p>
             <div className="success-delivery"><Truck size={19} /><span>Arriving by <strong>{formatDate(confirmed.deliveryDate)}</strong></span></div>
@@ -462,7 +462,7 @@ function PurchaseModal({
               <span className="confirm-pay-icon">{confirmedUpi ? <PayIcon brand="upi" size={22} /> : <Package size={18} />}</span>
               <div>
                 <strong>{confirmedUpi ? "UPI payment" : "Cash on delivery"}</strong>
-                <small>{confirmedUpi ? "Payment pending" : "Pay when your order arrives"}</small>
+                <small>{confirmedUpi ? (confirmed.paidAt || confirmed.status === "Confirmed" ? "Payment received" : "Payment pending") : "Pay when your order arrives"}</small>
               </div>
               <b>{money(confirmed.total)}</b>
             </div>
@@ -606,7 +606,12 @@ function PurchaseModal({
           setExpiredNotice(true);
           notifyOrdersChanged();
         }}
-        onPaid={() => { clearPendingUpi(); setUpiOpen(false); setConfirmed(pendingUpi); }}
+        onPaid={(paidAt) => {
+          clearPendingUpi();
+          setUpiOpen(false);
+          setConfirmed({ ...pendingUpi, status: "Confirmed", paidAt });
+          notifyOrdersChanged();
+        }}
       />
     )}
     </>

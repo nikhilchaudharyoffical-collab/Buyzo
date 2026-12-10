@@ -232,6 +232,7 @@ export const CreateOrderBody = zod.object({
   "size": zod.string().max(40).optional(),
   "quantity": zod.number().int().min(1),
   "total": zod.number().min(createOrderBodyTotalMin),
+  "paymentMethod": zod.enum(['COD', 'UPI']),
   "deliveryDate": zod.coerce.date(),
   "customerName": zod.string().min(1),
   "customerContact": zod.string().min(createOrderBodyCustomerContactMin),

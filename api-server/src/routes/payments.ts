@@ -143,7 +143,7 @@ router.get("/orders/:orderId/payment-status", rateLimit("pay-status", 240, 60_00
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  res.json({ paid: order.paidAt !== null, status: order.status });
+  res.json({ paid: order.paidAt !== null, status: order.status, paidAt: order.paidAt });
 });
 
 export default router;

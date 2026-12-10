@@ -101,7 +101,7 @@ export function UpiPaymentCard({
   /** Set when the card is reopened after a page reload, so the timer keeps running from where it was. */
   endsAt?: number;
   onCancel: () => void;
-  onPaid: () => void;
+  onPaid: (paidAt: string | null) => void;
   /** The server cancelled the unpaid order (window over). */
   onExpired?: () => void;
 }) {
@@ -144,9 +144,9 @@ export function UpiPaymentCard({
   };
 
   // Short success moment, then hand over to the parent (which shows the order confirmation)
-  const markPaid = () => {
+  const markPaid = (paidAt: string | null) => {
     setSubmitted(true);
-    window.setTimeout(onPaid, reducedMotion() ? 300 : 1700);
+    window.setTimeout(() => onPaid(paidAt), reducedMotion() ? 300 : 1700);
   };
 
   // The money is confirmed by the server (it sees the Paytm "received" notification). Ask every few seconds.
@@ -157,14 +157,14 @@ export function UpiPaymentCard({
     if (paidRef.current || !order.transactionId) return;
     if (manual) setChecking(true);
     try {
-      const result = await customFetch<{ paid: boolean; status?: string }>(
+      const result = await customFetch<{ paid: boolean; status?: string; paidAt?: string | null }>(
         `/api/orders/${encodeURIComponent(order.id)}/payment-status?transactionId=${encodeURIComponent(order.transactionId)}&t=${Date.now()}`,
         { cache: "no-store" },
       );
       failures.current = 0;
       if (result.paid && !paidRef.current) {
         paidRef.current = true;
-        markPaid();
+        markPaid(result.paidAt ?? null);
       } else if (!result.paid && result.status === "Cancelled" && onExpired) {
         paidRef.current = true; // stop polling
         onExpired();
