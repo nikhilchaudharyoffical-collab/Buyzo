@@ -822,6 +822,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 
 /* gallery */
 .sf-gallery { position: sticky; top: 90px; display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
+.sf-gallery.single-image { grid-template-columns: minmax(0, 1fr); }
 .sf-thumbs { display: grid; gap: 10px; }
 .sf-thumbs button { width: 72px; height: 72px; padding: 0; overflow: hidden; border: 1.5px solid var(--sf-line); border-radius: 10px; background: var(--sf-soft); }
 .sf-thumbs button.active { border-color: var(--sf-brand); box-shadow: 0 0 0 2px rgba(108,86,231,.18); }

@@ -180,7 +180,7 @@ function ProductGallery({ product }: { product: Product }) {
   };
 
   return (
-    <div className="sf-gallery">
+    <div className={`sf-gallery${count > 1 ? "" : " single-image"}`}>
       {count > 1 && (
         <div className="sf-thumbs" role="tablist" aria-label="Product photos">
           {product.images.map((image, index) => (
