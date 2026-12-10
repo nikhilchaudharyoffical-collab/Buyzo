@@ -849,8 +849,8 @@ function ProductPage() {
         <div className="sf-cta-wrap">
           {product.bogoEnabled && !soldOut && <BogoSticker className="sf-cta-sticker" />}
           <button className="sf-cta" onClick={openCheckout} disabled={soldOut}>{soldOut ? "Out of stock" : "Buy now"}</button>
-        </div>}
-      </div>
+        </div>
+      </div>}
       {isCheckoutOpen && <PurchaseModal product={product} initialQuantity={selectedQuantity} selectedColor={selectedColor || undefined} selectedSize={selectedSize || undefined} onClose={() => setCheckoutOpen(false)} />}
     </div>
   );
