@@ -420,7 +420,7 @@ function PurchaseModal({
     );
   };
 
-  const stepLabels = ["Details", "Payment", "Confirmation"];
+  const stepLabels = ["Details", "Payment", "Confirmed"];
   const currentStep = confirmed ? 2 : step === "payment" ? 1 : 0;
 
   // Invoice shown on the payment step is a live preview; after the order it uses the server's final numbers.

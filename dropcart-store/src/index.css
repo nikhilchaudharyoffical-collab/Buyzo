@@ -507,7 +507,9 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 .confirm-actions { display: grid; gap: 10px; }
 
 @media (max-width: 480px) {
-  .co-steps { font-size: 9px; margin-right: 34px; }
+  .co-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: 9px; margin-right: 42px; }
+  .co-steps li { min-width: 0; justify-content: center; flex-wrap: wrap; gap: 4px; text-align: center; line-height: 1.2; }
+  .co-steps li + li::before { display: none; }
   .invoice { padding: 13px; }
   .invoice-head { flex-wrap: wrap; }
   .invoice-meta { width: 100%; grid-template-columns: auto 1fr; justify-items: start; text-align: left; align-items: center; column-gap: 8px; }
