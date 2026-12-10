@@ -121,7 +121,7 @@ type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
 type ColorDraft = { name: string; image: string };
-type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "upiDiscountPercent" | "upiDiscountUpTo" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; upiDiscountPercent: string; upiDiscountUpTo: string; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
@@ -662,6 +662,10 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       highlights: product?.highlights.length ? [...product.highlights] : [""],
       bogoEnabled: product?.bogoEnabled ?? false,
       reviewsEnabled: product?.reviewsEnabled ?? true,
+      codEnabled: product?.codEnabled ?? true,
+      upiEnabled: product?.upiEnabled ?? true,
+      upiDiscountPercent: String(product?.upiDiscountPercent ?? 1.5),
+      upiDiscountUpTo: product?.upiDiscountUpTo == null ? "" : String(product.upiDiscountUpTo),
       bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
       colors: (product?.colors ?? []).map((name, index) => ({ name, image: product?.colorImages?.[index] ?? "" })),
       sizesText: (product?.sizes ?? []).join("\n"),
@@ -671,6 +675,10 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (!form) return;
+    if (!form.codEnabled && !form.upiEnabled) {
+      setFormError("Select at least one payment method: COD or UPI.");
+      return;
+    }
     const images = form.images.map((image) => image.trim()).filter(Boolean);
     if (!images.length) {
       setFormError("Add at least one product image URL.");
@@ -728,6 +736,8 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
         reviewCount: Number(form.reviewCount),
         upiDiscountPercent: Number(form.upiDiscountPercent),
         upiDiscountUpTo: form.upiDiscountUpTo.trim() === "" ? null : Number(form.upiDiscountUpTo),
+        codEnabled: form.codEnabled,
+        upiEnabled: form.upiEnabled,
         images,
         highlights: form.highlights.map((item) => item.trim()).filter(Boolean),
       } });
@@ -748,12 +758,17 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed in the live database.</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
-    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
+    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
       <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label><label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label><label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
       <section className="bd-switches" aria-label="Product options">
         <label className="bd-switch-row"><input type="checkbox" checked={form.bogoEnabled} onChange={(event) => setForm({ ...form, bogoEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Buy 1 Get 1 Free</strong><small>Every unit bought brings one free unit. Both come out of stock, and the customer sees it at billing.</small></span></label>
         <label className="bd-switch-row"><input type="checkbox" checked={form.reviewsEnabled} onChange={(event) => setForm({ ...form, reviewsEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Accept customer reviews</strong><small>Delivered-order customers can review this product (the store-wide switch in the Reviews tab must also be on).</small></span></label>
+      </section>
+      <section className="bd-switches" aria-label="Accepted payment methods">
+        <strong>Payment methods</strong>
+        <label className="bd-switch-row"><input type="checkbox" checked={form.codEnabled} onChange={(event) => setForm({ ...form, codEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Cash on delivery (COD)</strong><small>Allow customers to place this product as a COD order.</small></span></label>
+        <label className="bd-switch-row"><input type="checkbox" checked={form.upiEnabled} onChange={(event) => setForm({ ...form, upiEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>UPI payment</strong><small>Allow customers to pay for this product using UPI.</small></span></label>
       </section>
       <section className="bd-bundle-editor">
         <header><div><strong>Colors and sizes</strong><small>Optional. Colors need a swatch image URL; add sizes one per line.</small></div><button type="button" className="bd-button secondary compact" onClick={addColor} disabled={form.colors.length >= 30}><Plus size={14} /> Add color</button></header>
