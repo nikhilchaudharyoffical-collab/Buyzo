@@ -100,7 +100,8 @@ export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPay
 
 
 export const OrderPaymentMethod = {
-  PAYPAL: 'PAYPAL',
+  COD: 'COD',
+  UPI: 'UPI',
 } as const;
 
 export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
@@ -130,13 +131,14 @@ export interface Order {
   customerName: string;
   customerContact: string;
   address: string;
-  /** Payment reference from the payment provider. */
+  /** UPI orders only: the payment reference that goes in the UPI note. */
   transactionId?: string | null;
-  /** When the payment was confirmed. */
+  /** UPI orders: when the payment was confirmed. */
   paidAt?: string | null;
   refundStatus?: 'pending' | 'done' | null;
   returnStatus?: 'requested' | 'approved' | 'rejected' | null;
   returnReason?: string | null;
+  refundUpi?: string | null;
   returnRequestedAt?: string | null;
   deliveredAt?: string | null;
 }
@@ -145,7 +147,8 @@ export type OrderInputPaymentMethod = typeof OrderInputPaymentMethod[keyof typeo
 
 
 export const OrderInputPaymentMethod = {
-  PAYPAL: 'PAYPAL',
+  COD: 'COD',
+  UPI: 'UPI',
 } as const;
 
 export interface OrderInput {

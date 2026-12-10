@@ -10,5 +10,6 @@ export type OrderInputPaymentMethod = typeof OrderInputPaymentMethod[keyof typeo
 
 
 export const OrderInputPaymentMethod = {
-  PAYPAL: 'PAYPAL',
+  COD: 'COD',
+  UPI: 'UPI',
 } as const;

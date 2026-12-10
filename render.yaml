@@ -21,8 +21,6 @@ services:
         sync: false
       - key: SESSION_SECRET
         sync: false
-      - key: CHECKOUT_TEST_MODE
-        value: "false"
       # Instagram automation (ig-bot service, see ig-bot/README.md). IG_BOT_URL is optional: the bot registers its own address.
       - key: IG_BOT_URL
         sync: false

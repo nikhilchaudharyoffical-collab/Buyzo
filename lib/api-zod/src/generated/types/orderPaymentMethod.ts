@@ -10,5 +10,6 @@ export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPay
 
 
 export const OrderPaymentMethod = {
-  PAYPAL: 'PAYPAL',
+  COD: 'COD',
+  UPI: 'UPI',
 } as const;

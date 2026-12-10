@@ -81,14 +81,6 @@ pnpm run dev
 
 In Admin > Products, add or edit a product to configure colors (each with a swatch image URL) and sizes (one option per line). The color swatches and compact size buttons appear below the product gallery; selections are saved with the order and shown in order fulfillment and CSV exports. Stock is tracked as one product-wide quantity, not separately per color or size.
 
-## US store update (UPI and cash on delivery removed)
-
-- Prices are shown in USD. Update your product prices in `/admin` (old rupee numbers would show as dollars).
-- PayPal is not connected yet, so checkout is closed. To place unpaid test orders set `CHECKOUT_TEST_MODE=true` on the backend. Keep it `false` on the live store.
-- PayPal Buttons go into `#paypal-button-container` in `dropcart-store/src/storefront/Checkout.tsx`. Create the order on the server only after verifying the PayPal capture.
-- Put your policy files in `dropcart-store/public/policies/` (see the README there).
-- Use a fresh database. On an old one, `pnpm push` will ask to drop the removed UPI columns and tables.
-- `NOTIFY_SECRET` is no longer used.
 
 ## Instagram automation
 

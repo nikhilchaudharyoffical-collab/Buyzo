@@ -3,7 +3,7 @@ import { BadgeCheck, Star, X } from "lucide-react";
 import { type Review, type ReviewData } from "@/lib/reviews";
 
 const PREVIEW_COUNT = 6;
-const date = (value: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+const date = (value: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
 
 export function Stars({ value, size = 13 }: { value: number; size?: number }) {
   return (
@@ -52,7 +52,7 @@ export function ReviewsSection({ data }: { data: ReviewData & { loaded: boolean 
             <div className="rv-score">
               <strong>{summary.average.toFixed(1)}</strong>
               <Stars value={summary.average} size={16} />
-              <span>{summary.count.toLocaleString("en-US")} review{summary.count === 1 ? "" : "s"}</span>
+              <span>{summary.count.toLocaleString("en-IN")} review{summary.count === 1 ? "" : "s"}</span>
             </div>
             <ul className="rv-bars" aria-label="Rating breakdown">
               {([5, 4, 3, 2, 1] as const).map((star) => (

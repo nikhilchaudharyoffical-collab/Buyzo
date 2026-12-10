@@ -622,6 +622,8 @@
 .bd-switch-row strong { display: block; font-size: 14px; }
 .bd-switch-row small { display: block; margin-top: 2px; color: #667; font-size: 12.5px; line-height: 1.4; }
 .bd-prod-flags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+.bd-upi-fields { margin-bottom: 12px; }
+.bd-upi-fields small { display: block; margin-top: 4px; color: #667; font-size: 12px; font-weight: 400; line-height: 1.35; }
 
 /* Fresh start (launch reset) */
 .bd-fresh { margin: 0 0 18px; padding: 17px; border: 1px solid #e8c7c0; border-radius: 12px; background: #fff; box-shadow: var(--admin-shadow); display: grid; gap: 14px; }

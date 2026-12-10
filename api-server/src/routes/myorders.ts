@@ -49,7 +49,7 @@ router.post("/my/orders/:orderId/cancel", rateLimit("my-cancel", 20, 10 * 60_000
     if (order.status === "Cancelled") return { status: 200, row: order };
     if (!CANCELLABLE.includes(order.status)) return { status: 409, error: "This order has already been shipped and can't be cancelled. You can request a return after it is delivered." };
     await tx.update(productsTable).set({ stock: sql`${productsTable.stock} + ${order.quantity + order.freeQuantity}` }).where(eq(productsTable.id, order.productId));
-    // Money already received for an order has to go back to the customer: flag it for the admin.
+    // Money already received for a UPI order has to go back to the customer: flag it for the admin.
     const [updated] = await tx.update(ordersTable)
       .set({ status: "Cancelled", ...(order.paidAt ? { refundStatus: "pending" } : {}) })
       .where(eq(ordersTable.id, order.id)).returning();
@@ -65,8 +65,14 @@ router.post("/my/orders/:orderId/cancel", rateLimit("my-cancel", 20, 10 * 60_000
 router.post("/my/orders/:orderId/return", rateLimit("my-return", 20, 10 * 60_000), async (req, res) => {
   const hash = deviceHashFrom(req.headers["x-device-id"]);
   const reason = typeof req.body?.reason === "string" ? req.body.reason.trim() : "";
+  const upiId = typeof req.body?.upiId === "string" ? req.body.upiId.trim().toLowerCase() : "";
   if (reason.length < 3 || reason.length > 300) {
     res.status(400).json({ error: "Please tell us the reason in a few words" });
+    return;
+  }
+  // name@bank, e.g. rahul.k@okaxis. Needed so the refund can be sent to the right place.
+  if (!/^[a-z0-9._-]{2,64}@[a-z][a-z0-9]{1,30}$/.test(upiId)) {
+    res.status(400).json({ error: "Please enter a valid UPI ID, like name@bank" });
     return;
   }
   if (!hash) {
@@ -82,7 +88,7 @@ router.post("/my/orders/:orderId/return", rateLimit("my-return", 20, 10 * 60_000
       return { status: 409, error: `The ${RETURN_WINDOW_DAYS}-day return window for this order has closed` };
     }
     const [updated] = await tx.update(ordersTable)
-      .set({ returnStatus: "requested", returnReason: reason, returnRequestedAt: new Date() })
+      .set({ returnStatus: "requested", returnReason: reason, refundUpi: upiId, returnRequestedAt: new Date() })
       .where(eq(ordersTable.id, order.id)).returning();
     return { status: 200, row: updated };
   });

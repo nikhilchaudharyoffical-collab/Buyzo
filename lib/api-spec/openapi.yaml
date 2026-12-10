@@ -279,7 +279,7 @@ components:
         quantity: { type: integer }
         freeQuantity: { type: integer }
         total: { type: number }
-        paymentMethod: { type: string, enum: [PAYPAL] }
+        paymentMethod: { type: string, enum: [COD, UPI] }
         status: { type: string, enum: [Processing, Confirmed, Shipped, Delivered, Cancelled] }
         deliveryDate: { type: string, format: date }
         createdAt: { type: string, format: date-time }
@@ -291,6 +291,7 @@ components:
         refundStatus: { type: string, enum: [pending, done], nullable: true }
         returnStatus: { type: string, enum: [requested, approved, rejected], nullable: true }
         returnReason: { type: string, nullable: true }
+        refundUpi: { type: string, nullable: true }
         returnRequestedAt: { type: string, format: date-time, nullable: true }
         deliveredAt: { type: string, format: date-time, nullable: true }
     OrderInput:
@@ -301,7 +302,7 @@ components:
         productName: { type: string }
         quantity: { type: integer, minimum: 1 }
         total: { type: number, minimum: 0 }
-        paymentMethod: { type: string, enum: [PAYPAL] }
+        paymentMethod: { type: string, enum: [COD, UPI] }
         deliveryDate: { type: string, format: date }
         customerName: { type: string, minLength: 1 }
         customerContact: { type: string, minLength: 3 }

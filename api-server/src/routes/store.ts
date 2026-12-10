@@ -1,7 +1,7 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
 import {
   analyticsTable,
   analyticsDailyTable,
@@ -126,14 +126,18 @@ const initialProduct: Product = {
   category: "Wearables",
   description:
     "A focused everyday smartwatch with a bright AMOLED display, accurate health tracking, and enough battery for the week ahead.",
-  price: 39.99,
-  compareAtPrice: 69.99,
-  rating: 0,
-  reviewCount: 0,
+  price: 1299,
+  compareAtPrice: 2499,
+  rating: 4.7,
+  reviewCount: 286,
   stock: 38,
   images: seedImages,
   bogoEnabled: false,
   reviewsEnabled: true,
+  upiDiscountPercent: 1.5,
+  upiDiscountUpTo: null,
+  codEnabled: true,
+  upiEnabled: true,
   bundles: [],
   colors: [],
   colorImages: [],
@@ -163,6 +167,10 @@ const toProduct = (row: ProductRow): Product => ({
   highlights: row.highlights,
   bogoEnabled: row.bogoEnabled,
   reviewsEnabled: row.reviewsEnabled,
+  upiDiscountPercent: row.upiDiscountPercent,
+  upiDiscountUpTo: row.upiDiscountUpTo ?? null,
+  codEnabled: row.codEnabled,
+  upiEnabled: row.upiEnabled,
   bundles: row.bundles ?? [],
   colors: row.colors ?? [],
   colorImages: row.colorImages ?? [],
@@ -190,6 +198,7 @@ export const toOrder = (row: OrderRow): Order => ({
   refundStatus: (row.refundStatus ?? null) as Order["refundStatus"],
   returnStatus: (row.returnStatus ?? null) as Order["returnStatus"],
   returnReason: row.returnReason ?? null,
+  refundUpi: row.refundUpi ?? null,
   returnRequestedAt: row.returnRequestedAt ?? null,
   deliveredAt: row.deliveredAt ?? null,
 });
@@ -210,16 +219,23 @@ export const initializeStore = async (): Promise<void> => {
   try {
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS transaction_id text`);
     await db.execute(sql`CREATE UNIQUE INDEX IF NOT EXISTS orders_transaction_id_key ON orders (transaction_id)`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS payable_paise integer`);
+    await db.execute(sql`CREATE INDEX IF NOT EXISTS orders_payable_paise_idx ON orders (payable_paise)`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS paid_at timestamptz`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS device_hash text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS delivered_at timestamptz`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_status text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_status text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_reason text`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_upi text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at timestamptz`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS free_quantity integer NOT NULL DEFAULT 0`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bogo_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS upi_discount_percent real NOT NULL DEFAULT 1.5`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS upi_discount_up_to real`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS cod_enabled boolean NOT NULL DEFAULT true`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS upi_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bundles jsonb NOT NULL DEFAULT '[]'::jsonb`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS colors text[] NOT NULL DEFAULT ARRAY[]::text[]`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS color_images text[] NOT NULL DEFAULT ARRAY[]::text[]`);
@@ -320,6 +336,10 @@ router.post("/products", requireAdminAuth, async (req, res) => {
     return;
   }
 
+  if (parsed.data.codEnabled === false && parsed.data.upiEnabled === false) {
+    res.status(400).json({ error: "Keep at least one payment method on (COD or UPI)." });
+    return;
+  }
   const [row] = await db
     .insert(productsTable)
     .values({
@@ -351,6 +371,15 @@ router.patch("/products/:productId", requireAdminAuth, async (req, res) => {
   if (hasMismatchedColorImages(body.data.colors, body.data.colorImages)) {
     res.status(400).json({ error: "Each color must have one matching swatch image" });
     return;
+  }
+  if (body.data.codEnabled === false || body.data.upiEnabled === false) {
+    const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, params.data.productId));
+    const cod = body.data.codEnabled ?? existing?.codEnabled ?? true;
+    const upi = body.data.upiEnabled ?? existing?.upiEnabled ?? true;
+    if (!cod && !upi) {
+      res.status(400).json({ error: "Keep at least one payment method on (COD or UPI)." });
+      return;
+    }
   }
   const [row] = await db
     .update(productsTable)
@@ -397,20 +426,14 @@ class OrderError extends Error {
     super(message);
   }
 }
-// PayPal is not connected yet, so real orders stay closed. Set CHECKOUT_TEST_MODE=true to place
-// unpaid test orders. When PayPal is added, create the order only after the server has verified the capture.
-const checkoutOpen = () => process.env.CHECKOUT_TEST_MODE === "true";
-const DELIVERY_DAYS = 14;
-
-router.get("/checkout/config", (_req, res) => {
-  res.json({ checkoutOpen: checkoutOpen() });
-});
+const UPI_MAX_OFFSET_PAISE = 99;
+// An exact amount stays reserved this long after the order was placed (payment window + grace + quarantine),
+// so a late payment can never be mistaken for somebody else's order.
+const UPI_AMOUNT_HOLD_MS = 40 * 60_000;
+const TXN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const newTransactionId = () => "BD" + Array.from(randomBytes(10), (b) => TXN_ALPHABET[b % 32]).join("");
 
 router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) => {
-  if (!checkoutOpen()) {
-    res.status(503).json({ error: "Checkout isn't open yet. PayPal payments are being set up." });
-    return;
-  }
   const parsed = CreateOrderBody.safeParse(req.body);
   if (!parsed.success) {
     res
@@ -430,6 +453,9 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
         .where(eq(productsTable.id, input.productId))
         .for("update");
       if (!product) throw new OrderError(404, "This product is no longer available");
+      const wantsUpi = (input.paymentMethod as string) === "UPI";
+      if (wantsUpi && !product.upiEnabled) throw new OrderError(409, "UPI payment isn't available for this product. Please choose another payment method.");
+      if (!wantsUpi && !product.codEnabled) throw new OrderError(409, "Cash on delivery isn't available for this product. Please pay by UPI.");
       if (product.colors.length ? !input.color || !product.colors.includes(input.color) : input.color) {
         throw new OrderError(400, "Choose a valid color for this product");
       }
@@ -445,11 +471,36 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
           : product.stock > 0 ? `Only ${product.stock} unit(s) left in stock` : "This product is out of stock");
       }
 
-      // Price and delivery date are decided by the server, not the browser.
-      // A bundle with exactly this quantity sets the price; otherwise it is the unit price times quantity.
+      // Price, discount and delivery date are decided by the server, not the browser.
+      const isUpi = (input.paymentMethod as string) === "UPI";
       const bundle = (product.bundles ?? []).find((item) => item.quantity === input.quantity);
-      const total = Math.round((bundle ? bundle.price : product.price * input.quantity) * 100) / 100;
+      const subtotal = bundle ? bundle.price : product.price * input.quantity;
+      let total = subtotal - (isUpi ? Math.round(subtotal * (product.upiDiscountPercent / 100)) : 0);
       const now = new Date();
+
+      let payablePaise: number | null = null;
+      if (isUpi) {
+        const basePaise = Math.round(total * 100);
+        payablePaise = basePaise;
+        if (basePaise > 200) {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`upi-amount:${basePaise}`}))`);
+          const taken = await tx
+            .select({ paise: ordersTable.payablePaise })
+            .from(ordersTable)
+            .where(and(
+              eq(ordersTable.paymentMethod, "UPI"),
+              gte(ordersTable.payablePaise, basePaise - UPI_MAX_OFFSET_PAISE),
+              lte(ordersTable.payablePaise, basePaise - 1),
+              gt(ordersTable.createdAt, new Date(now.getTime() - UPI_AMOUNT_HOLD_MS)),
+            ));
+          const used = new Set(taken.map((row) => row.paise));
+          const free: number[] = [];
+          for (let offset = 1; offset <= UPI_MAX_OFFSET_PAISE; offset++) if (!used.has(basePaise - offset)) free.push(offset);
+          if (!free.length) throw new OrderError(409, "Too many payments in progress right now. Please try again in a few minutes.");
+          payablePaise = basePaise - free[Math.floor(Math.random() * free.length)];
+        }
+        total = payablePaise / 100;
+      }
 
       await tx
         .update(productsTable)
@@ -464,15 +515,47 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
           productName: product.name,
           freeQuantity,
           total,
-          deliveryDate: new Date(now.getTime() + DELIVERY_DAYS * DAY_MS),
+          deliveryDate: new Date(now.getTime() + (isUpi ? 5 : 10) * DAY_MS),
           status: "Processing",
           createdAt: now,
+          transactionId: isUpi ? newTransactionId() : null,
+          payablePaise,
           deviceHash: deviceHashFrom(req.headers["x-device-id"]),
         })
         .returning();
       return createdOrder;
     });
     res.status(201).json(toOrder(row));
+  } catch (error) {
+    if (error instanceof OrderError) {
+      res.status(error.status).json({ error: error.message });
+      return;
+    }
+    throw error;
+  }
+});
+
+// Customer backs out of an unpaid UPI order from the pay card: release the reserved stock exactly once.
+router.post("/orders/:orderId/cancel", rateLimit("order-cancel", 20, 10 * 60_000), async (req, res) => {
+  const orderId = String(req.params.orderId ?? "");
+  const transactionId = typeof req.body?.transactionId === "string" ? req.body.transactionId : "";
+  if (!orderId || !transactionId) {
+    res.status(400).json({ error: "Invalid cancel request" });
+    return;
+  }
+  try {
+    const row = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(ordersTable).where(eq(ordersTable.id, orderId)).for("update");
+      if (!current || current.transactionId !== transactionId) throw new OrderError(404, "Order not found");
+      if (current.paymentMethod !== "UPI") throw new OrderError(409, "Only unpaid UPI orders can be cancelled here");
+      if (current.paidAt) throw new OrderError(409, "Payment was already received for this order");
+      if (current.status === "Cancelled") return current; // already released, never restock twice
+      if (current.status !== "Processing") throw new OrderError(409, "This order can no longer be cancelled");
+      await tx.update(productsTable).set({ stock: sql`${productsTable.stock} + ${current.quantity + current.freeQuantity}` }).where(eq(productsTable.id, current.productId));
+      const [updated] = await tx.update(ordersTable).set({ status: "Cancelled" }).where(eq(ordersTable.id, current.id)).returning();
+      return updated;
+    });
+    res.json(toOrder(row));
   } catch (error) {
     if (error instanceof OrderError) {
       res.status(error.status).json({ error: error.message });

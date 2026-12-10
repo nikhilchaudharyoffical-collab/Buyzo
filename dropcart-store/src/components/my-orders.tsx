@@ -3,10 +3,12 @@ import { Camera, Check, PackageCheck, Star, X } from "lucide-react";
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { deviceHeaders, notifyOrdersChanged, ORDERS_CHANGED } from "@/lib/device";
 import { notifyReviewsChanged, resizeAvatar } from "@/lib/reviews";
-import { longDate as day, money } from "@/lib/store-config";
 
 type MyOrder = Order & { canCancel: boolean; canReturn: boolean; returnWindowDays: number; canReview?: boolean; reviewed?: boolean };
 
+const money = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const day = (value: string | Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
+const validUpi = (value: string) => /^[a-z0-9._-]{2,64}@[a-z][a-z0-9]{1,30}$/i.test(value);
 const STEPS = ["Processing", "Confirmed", "Shipped", "Delivered"] as const;
 
 const errorText = (error: unknown) =>
@@ -18,6 +20,7 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
   const [reviewText, setReviewText] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
   const [reason, setReason] = useState("");
+  const [upiId, setUpiId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
 
@@ -42,6 +45,7 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
 
   const cancelled = order.status === "Cancelled";
   const stepIndex = STEPS.indexOf(order.status as (typeof STEPS)[number]);
+  const isUpi = order.paymentMethod === "UPI";
 
   return (
     <div className="myo-card">
@@ -63,7 +67,7 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
       )}
 
       <p className="myo-meta">
-        {order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · {order.paidAt ? "Paid with PayPal" : "Payment not received"}
+        {order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · {order.paymentMethod === "UPI" ? (order.paidAt ? "Paid by UPI" : "UPI payment pending") : "Cash on delivery"}
         {(order.color || order.size) && <> · {[order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ")}</>}
         {!cancelled && order.status !== "Delivered" && <> · Delivery by {day(order.deliveryDate)}</>}
       </p>
@@ -131,9 +135,12 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
         <div className="myo-confirm">
           <label className="field-label" htmlFor={`ret-${order.id}`}>Why are you returning it? ({order.returnWindowDays}-day return window)</label>
           <textarea id={`ret-${order.id}`} value={reason} onChange={(event) => setReason(event.target.value)} maxLength={300} placeholder="Tell us in a few words" />
-          <small className="myo-hint">Approved refunds go back to your original payment method.</small>
+          <label className="field-label" htmlFor={`upi-${order.id}`}>Your UPI ID for the refund</label>
+          <input id={`upi-${order.id}`} value={upiId} onChange={(event) => setUpiId(event.target.value.trim())} maxLength={80} inputMode="email" autoCapitalize="none" autoCorrect="off" spellCheck={false} placeholder="name@bank" aria-invalid={upiId.length > 0 && !validUpi(upiId)} />
+          {upiId.length > 0 && !validUpi(upiId) && <small className="myo-hint">Enter it like name@bank, for example rahul@okaxis</small>}
+          <small className="myo-hint">We'll send your refund to this UPI ID once the return is approved.</small>
           <div className="myo-actions">
-            <button type="button" className="primary-button" disabled={busy || reason.trim().length < 3} onClick={() => void act("return", { reason: reason.trim() })}>{busy ? "Sending..." : "Request return"}</button>
+            <button type="button" className="primary-button" disabled={busy || reason.trim().length < 3 || !validUpi(upiId)} onClick={() => void act("return", { reason: reason.trim(), upiId: upiId.toLowerCase() })}>{busy ? "Sending..." : "Request return"}</button>
             <button type="button" className="secondary-button" disabled={busy} onClick={() => setMode("idle")}>Back</button>
           </div>
         </div>

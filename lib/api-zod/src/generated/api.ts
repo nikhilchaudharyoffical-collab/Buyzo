@@ -193,7 +193,7 @@ export const ListOrdersResponseItem = zod.object({
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),
-  "paymentMethod": zod.enum(['PAYPAL']),
+  "paymentMethod": zod.enum(['COD', 'UPI']),
   "status": zod.enum(['Processing', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']),
   "deliveryDate": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
@@ -205,6 +205,7 @@ export const ListOrdersResponseItem = zod.object({
   "refundStatus": zod.enum(['pending', 'done']).nullish(),
   "returnStatus": zod.enum(['requested', 'approved', 'rejected']).nullish(),
   "returnReason": zod.string().nullish(),
+  "refundUpi": zod.string().nullish(),
   "returnRequestedAt": zod.coerce.date().nullish(),
   "deliveredAt": zod.coerce.date().nullish()
 })
@@ -231,7 +232,6 @@ export const CreateOrderBody = zod.object({
   "size": zod.string().max(40).optional(),
   "quantity": zod.number().int().min(1),
   "total": zod.number().min(createOrderBodyTotalMin),
-  "paymentMethod": zod.enum(['PAYPAL']),
   "deliveryDate": zod.coerce.date(),
   "customerName": zod.string().min(1),
   "customerContact": zod.string().min(createOrderBodyCustomerContactMin),
@@ -247,7 +247,7 @@ export const CreateOrderResponse = zod.object({
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),
-  "paymentMethod": zod.enum(['PAYPAL']),
+  "paymentMethod": zod.enum(['COD', 'UPI']),
   "status": zod.enum(['Processing', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']),
   "deliveryDate": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
@@ -259,6 +259,7 @@ export const CreateOrderResponse = zod.object({
   "refundStatus": zod.enum(['pending', 'done']).nullish(),
   "returnStatus": zod.enum(['requested', 'approved', 'rejected']).nullish(),
   "returnReason": zod.string().nullish(),
+  "refundUpi": zod.string().nullish(),
   "returnRequestedAt": zod.coerce.date().nullish(),
   "deliveredAt": zod.coerce.date().nullish()
 })
@@ -284,7 +285,7 @@ export const UpdateOrderResponse = zod.object({
   "quantity": zod.number().int(),
   "freeQuantity": zod.number().int().optional(),
   "total": zod.number(),
-  "paymentMethod": zod.enum(['PAYPAL']),
+  "paymentMethod": zod.enum(['COD', 'UPI']),
   "status": zod.enum(['Processing', 'Confirmed', 'Shipped', 'Delivered', 'Cancelled']),
   "deliveryDate": zod.coerce.date(),
   "createdAt": zod.coerce.date(),
@@ -296,6 +297,7 @@ export const UpdateOrderResponse = zod.object({
   "refundStatus": zod.enum(['pending', 'done']).nullish(),
   "returnStatus": zod.enum(['requested', 'approved', 'rejected']).nullish(),
   "returnReason": zod.string().nullish(),
+  "refundUpi": zod.string().nullish(),
   "returnRequestedAt": zod.coerce.date().nullish(),
   "deliveredAt": zod.coerce.date().nullish()
 })

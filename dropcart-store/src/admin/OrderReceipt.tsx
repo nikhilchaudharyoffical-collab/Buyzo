@@ -4,9 +4,9 @@ import { Check, Copy, Download, Printer, X } from "lucide-react";
 import type { Order, OrderStatus } from "@workspace/api-client-react";
 
 const STATUSES: OrderStatus[] = ["Processing", "Confirmed", "Shipped", "Delivered", "Cancelled"];
-const money = (n: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(n);
-const when = (v: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(v));
-const day = (v: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(new Date(v));
+const money = (n: number) => `₹${n.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const when = (v: string | Date) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(v));
+const day = (v: string | Date) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium" }).format(new Date(v));
 const logoUrl = () => `${import.meta.env.BASE_URL}brand/logo.png`;
 
 const PILL: Record<string, { bg: string; fg: string }> = {
@@ -154,7 +154,7 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
     });
     y += 28;
   };
-  row("Payment method", "PayPal");
+  row("Payment method", order.paymentMethod === "UPI" ? "UPI" : "Cash on delivery");
   if (order.transactionId) row("Transaction ID", order.transactionId, true);
   row("Expected delivery", day(order.deliveryDate));
   y += 4;
@@ -279,7 +279,7 @@ export function OrderReceipt({ order, onClose, onStatus, pending = false }: {
           </section>
 
           <dl className="bd-receipt-details">
-            <div><dt>Payment method</dt><dd>PayPal</dd></div>
+            <div><dt>Payment method</dt><dd>{order.paymentMethod === "UPI" ? "UPI" : "Cash on delivery"}</dd></div>
             {order.transactionId && (
               <div>
                 <dt>Transaction ID</dt>

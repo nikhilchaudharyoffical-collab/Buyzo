@@ -32,6 +32,12 @@ export const productsTable = pgTable("products", {
   bogoEnabled: boolean("bogo_enabled").notNull().default(true),
   // Customers can leave a review for this product (the store-wide switch must be on too).
   reviewsEnabled: boolean("reviews_enabled").notNull().default(true),
+  // Percent taken off when the customer pays by UPI.
+  upiDiscountPercent: real("upi_discount_percent").notNull().default(1.5),
+  upiDiscountUpTo: real("upi_discount_up_to"),
+  // Which payment methods this product accepts.
+  codEnabled: boolean("cod_enabled").notNull().default(true),
+  upiEnabled: boolean("upi_enabled").notNull().default(true),
   // Quantity bundles, e.g. [{ quantity: 2, price: 69 }]: the total price when that many units are bought.
   bundles: jsonb("bundles").$type<{ quantity: number; price: number; label?: string; badge?: string }[]>().notNull().default([]),
   colors: text("colors").array().notNull().default([]),
@@ -59,9 +65,11 @@ export const ordersTable = pgTable("orders", {
   customerName: text("customer_name").notNull(),
   customerContact: text("customer_contact").notNull(),
   address: text("address").notNull(),
-  // Payment reference from the payment provider (for PayPal: the capture ID).
+  // Payment reference that travels in the UPI note (UPI orders only). Separate from the order ID.
   transactionId: text("transaction_id"),
-  // Set once the payment is confirmed.
+  // UPI orders: exact amount in paise the customer must pay (total minus a unique 1-99 paise offset).
+  payablePaise: integer("payable_paise"),
+  // Set when a matching "Received" notification arrives (or an admin assigns one by hand).
   paidAt: timestamp("paid_at", { withTimezone: true, mode: "date" }),
   // "My orders": sha256 of the secret id kept in the customer's browser. The raw id is never stored.
   deviceHash: text("device_hash"),
@@ -69,10 +77,25 @@ export const ordersTable = pgTable("orders", {
   refundStatus: text("refund_status"), // null | pending | done
   returnStatus: text("return_status"), // null | requested | approved | rejected
   returnReason: text("return_reason"),
+  // Where the customer wants a refund sent (asked when they request a return).
+  refundUpi: text("refund_upi"),
   returnRequestedAt: timestamp("return_requested_at", { withTimezone: true, mode: "date" }),
   // Buy 1 get 1 free: units given free with this order (0 when the product had no offer). Units shipped = quantity + free.
   freeQuantity: integer("free_quantity").notNull().default(0),
 }, (table) => [uniqueIndex("orders_transaction_id_key").on(table.transactionId)]);
+
+// Every "money received" notification sent by the listener app. Also the dedupe table (id = event id).
+export const paymentEventsTable = pgTable("payment_events", {
+  id: text("id").primaryKey(),
+  amountPaise: integer("amount_paise").notNull(),
+  sender: text("sender").notNull(),
+  title: text("title").notNull(),
+  body: text("body").notNull(),
+  postedAt: timestamp("posted_at", { withTimezone: true, mode: "date" }).notNull(),
+  status: text("status").notNull(), // matched | unmatched | dismissed
+  orderId: text("order_id"),
+  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull(),
+});
 
 export const analyticsTable = pgTable("analytics", {
   id: text("id").primaryKey(),
@@ -87,6 +110,15 @@ export const analyticsDailyTable = pgTable("analytics_daily", {
   day: text("day").primaryKey(),
   visits: integer("visits").notNull().default(0),
   clicks: integer("clicks").notNull().default(0),
+});
+
+// Last time the payment listener app (on the Paytm phone) told the server it is alive.
+export const listenerHeartbeatsTable = pgTable("listener_heartbeats", {
+  deviceId: text("device_id").primaryKey(),
+  lastSeen: timestamp("last_seen", { withTimezone: true, mode: "date" }).notNull(),
+  listenerEnabled: boolean("listener_enabled"),
+  batteryExempt: boolean("battery_exempt"),
+  pending: integer("pending"),
 });
 
 // Customer reviews. One per delivered order, so every review is from a verified buyer.

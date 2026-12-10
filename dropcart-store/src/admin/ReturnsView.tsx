@@ -2,8 +2,8 @@ import { useMemo, useState } from "react";
 import { Check, CircleDollarSign, Copy, RotateCcw, ThumbsDown, ThumbsUp } from "lucide-react";
 import type { Order } from "@workspace/api-client-react";
 
-const currency = (amount: number) => new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" }).format(amount);
-const when = (value: string | Date) => new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(value));
+const currency = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+const when = (value: string | Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" }).format(new Date(value));
 const stamp = (order: Order) => new Date(order.returnRequestedAt ?? order.deliveredAt ?? order.createdAt).getTime();
 
 type Filter = "requests" | "refunds" | "resolved";
@@ -68,16 +68,17 @@ function Steps({ order }: { order: Order }) {
 }
 
 function RefundHow({ order }: { order: Order }) {
-  const target = order.transactionId || order.id;
+  // The UPI ID the customer typed when asking for the return. Orders cancelled after payment have none: use their phone number.
+  const target = order.refundUpi || order.customerContact;
   return (
     <div className="bd-refund-how">
       <CircleDollarSign size={16} />
       <div>
-        <strong>Refund {currency(order.total)} to {order.customerName}</strong>
-        <span>{order.transactionId ? "Refund this transaction in your PayPal account:" : "No payment reference on this order. Order ID:"}</span>
+        <strong>Send {currency(order.total)} to {order.customerName}</strong>
+        <span>{order.paymentMethod === "UPI" ? "Paid by UPI" : "Paid cash on delivery"}. {order.refundUpi ? "Customer's refund UPI ID:" : "No UPI ID given, send by UPI to their phone:"}</span>
         <code>{target}</code>
       </div>
-      <CopyButton value={target} label="Copy reference" />
+      <CopyButton value={target} label={order.refundUpi ? "Copy refund UPI ID" : "Copy phone number"} />
     </div>
   );
 }
@@ -104,7 +105,8 @@ function Card({ order, filter, pending, onDecision, onRefund }: {
 
       <dl className="bd-rmeta">
         <div><dt>Customer</dt><dd>{order.customerName}<small>{order.customerContact}</small></dd></div>
-        <div><dt>Amount</dt><dd>{currency(order.total)}<small>PayPal</small></dd></div>
+        <div><dt>Amount</dt><dd>{currency(order.total)}<small>{order.paymentMethod === "UPI" ? "UPI" : "Cash on delivery"}</small></dd></div>
+        {order.refundUpi && <div><dt>Refund UPI ID</dt><dd className="bd-upi">{order.refundUpi}</dd></div>}
         {filter === "refunds" && <div><dt>Why</dt><dd>{refundReason}</dd></div>}
       </dl>
 

@@ -3,13 +3,13 @@ import { Download, RotateCcw, ShieldAlert } from "lucide-react";
 
 type Preview = {
   orders: number; paidOrders: number; openOrders: number; pendingRefunds: number; openReturns: number;
-  reviews: number; analyticsDays: number; visits: number; productClicks: number; products: number;
+  paymentEvents: number; reviews: number; analyticsDays: number; visits: number; productClicks: number; products: number;
   phrase: string; ticket: string; ticketMinutes: number; live: boolean; history: { at: string; detail: string }[];
 };
 
-const when = (value: string) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
+const when = (value: string) => new Intl.DateTimeFormat("en-IN", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 
-/** Launch-day "start fresh": erases test orders, reviews and visit counters behind several locks. */
+/** Launch-day "start fresh": erases test orders, payments, reviews and visit counters behind several locks. */
 export function FreshStart({ request, onDone }: { request: <T>(path: string, init?: RequestInit) => Promise<T>; onDone: () => void }) {
   const [preview, setPreview] = useState<Preview | null>(null);
   const [scope, setScope] = useState({ orders: true, reviews: true, analytics: true, products: false });
@@ -44,12 +44,12 @@ export function FreshStart({ request, onDone }: { request: <T>(path: string, ini
     setBusy(true);
     setMessage(null);
     try {
-      const result = await request<{ erased: { orders: number; reviews: number; analyticsDays: number; products: number } }>("/api/admin/reset/run", {
+      const result = await request<{ erased: { orders: number; paymentEvents: number; reviews: number; analyticsDays: number; products: number } }>("/api/admin/reset/run", {
         method: "POST",
         body: JSON.stringify({ ticket: preview.ticket, scope, phrase, password, backupDone, acknowledgeLive: ackLive, acknowledgeProducts: ackProducts }),
       });
       const e = result.erased;
-      setMessage({ ok: true, text: `Done. Erased ${e.orders} orders, ${e.reviews} reviews, ${e.analyticsDays} analytics days${e.products ? `, ${e.products} products` : ""}. The store starts fresh.` });
+      setMessage({ ok: true, text: `Done. Erased ${e.orders} orders, ${e.paymentEvents} payment records, ${e.reviews} reviews, ${e.analyticsDays} analytics days${e.products ? `, ${e.products} products` : ""}. The store starts fresh.` });
       setPreview(null);
       onDone();
     } catch (error) {
@@ -70,7 +70,7 @@ export function FreshStart({ request, onDone }: { request: <T>(path: string, ini
         <div>
           <span className="bd-overline">LAUNCH TOOL</span>
           <h2>Fresh start</h2>
-          <p>Wipe your test orders, reviews and visit numbers before launch. Products and store settings stay unless you choose otherwise. Real data can be erased too, so this is locked in several steps.</p>
+          <p>Wipe your test orders, payments, reviews and visit numbers before launch. Products and store settings stay unless you choose otherwise. Real data can be erased too, so this is locked in several steps.</p>
         </div>
       </div>
 
@@ -80,7 +80,8 @@ export function FreshStart({ request, onDone }: { request: <T>(path: string, ini
         <form onSubmit={run} className="bd-fresh-form">
           <div className="bd-fresh-counts">
             <div><span>Orders</span><strong>{preview.orders}</strong></div>
-            <div><span>Paid orders</span><strong>{preview.paidOrders}</strong></div>
+            <div><span>Paid by UPI</span><strong>{preview.paidOrders}</strong></div>
+            <div><span>Payment records</span><strong>{preview.paymentEvents}</strong></div>
             <div><span>Reviews</span><strong>{preview.reviews}</strong></div>
             <div><span>Visits counted</span><strong>{preview.visits}</strong></div>
             <div><span>Products</span><strong>{preview.products}</strong></div>
@@ -92,7 +93,7 @@ export function FreshStart({ request, onDone }: { request: <T>(path: string, ini
 
           <fieldset>
             <legend>2. Choose what to erase</legend>
-            <label className="bd-check-label"><input type="checkbox" checked={scope.orders} onChange={tick("orders")} />Orders <small>(also removes reviews, which belong to orders)</small></label>
+            <label className="bd-check-label"><input type="checkbox" checked={scope.orders} onChange={tick("orders")} />Orders and payment records <small>(also removes reviews, which belong to orders)</small></label>
             <label className="bd-check-label"><input type="checkbox" checked={scope.reviews} onChange={tick("reviews")} />Reviews</label>
             <label className="bd-check-label"><input type="checkbox" checked={scope.analytics} onChange={tick("analytics")} />Visits, clicks and daily analytics</label>
             <label className="bd-check-label danger"><input type="checkbox" checked={scope.products} onChange={tick("products")} />Products too <small>(the store will be empty until you add a product)</small></label>

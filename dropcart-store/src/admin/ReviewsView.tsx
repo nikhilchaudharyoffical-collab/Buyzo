@@ -2,7 +2,7 @@ import { Eye, EyeOff, MessageSquareText, Star, Trash2 } from "lucide-react";
 
 export type AdminReview = { id: string; orderId: string; name: string; rating: number; body: string; avatar: string | null; status: "published" | "hidden"; createdAt: string };
 
-const when = (value: string) => new Intl.DateTimeFormat("en-US", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
+const when = (value: string) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit" }).format(new Date(value));
 
 export function ReviewsView({ reviewsEnabled, onToggleReviews, switching, reviews, loading, error, pending, onVisibility, onDelete }: {
   reviewsEnabled?: boolean; onToggleReviews: (enabled: boolean) => void; switching: boolean;
