@@ -248,6 +248,16 @@ export function UpiPaymentCard({
               <strong>{money(shownTotal)}</strong>
             </div>
 
+            <div className="upi-order-summary upi-rise" style={rise(1)}>
+              <div>
+                <small>Order</small>
+                <strong>{order.productName}</strong>
+              </div>
+              {(order.color || order.size || order.quantity) && (
+                <p>{[order.quantity > 1 && `Qty ${order.quantity}`, order.color && `Colour ${order.color}`, order.size && `Size ${order.size}`].filter(Boolean).join(" · ")}</p>
+              )}
+            </div>
+
             {expired ? (
               <div className="upi-expired upi-rise" style={rise(2)}>
                 <Clock3 size={26} />

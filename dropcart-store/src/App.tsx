@@ -217,6 +217,8 @@ type InvoiceData = {
   contact: string;
   address: string;
   product: Product;
+  color?: string | null;
+  size?: string | null;
   quantity: number;
   freeQuantity: number; // Buy 1 Get 1 free units (0 when the product has no offer)
   bogo: boolean; // does this product have the offer
@@ -272,7 +274,11 @@ function InvoiceCard({ d }: { d: InvoiceData }) {
         <div className="invoice-items-head"><span>Item</span><span>Amount</span></div>
         <div className="invoice-item">
           <img src={d.product.images[0]} alt="" />
-          <div><strong>{d.product.name}</strong><small>{money(d.product.price)} each · Qty {d.quantity}</small></div>
+          <div>
+            <strong>{d.product.name}</strong>
+            <small>{money(d.product.price)} each · Qty {d.quantity}</small>
+            {(d.color || d.size) && <small className="invoice-variant">{[d.color && `Colour: ${d.color}`, d.size && `Size: ${d.size}`].filter(Boolean).join(" · ")}</small>}
+          </div>
           <strong className="amt">{money(d.subtotal)}</strong>
         </div>
         {d.freeQuantity > 0 ? (
@@ -426,12 +432,14 @@ function PurchaseModal({
         contact: confirmed.customerContact,
         address: confirmed.address,
         product,
+        color: confirmed.color,
+        size: confirmed.size,
         quantity: confirmed.quantity,
         freeQuantity: confirmed.freeQuantity ?? 0,
         bogo: (confirmed.freeQuantity ?? 0) > 0,
-        subtotal: product.price * confirmed.quantity,
+        subtotal: product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity,
         ...(() => {
-          const gross = product.price * confirmed.quantity;
+          const gross = product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity;
           const isUpiOrder = confirmed.paymentMethod === OrderInputPaymentMethod.UPI;
           const discount = isUpiOrder ? Math.round(gross * (offer.actual / 100)) : Math.max(0, gross - confirmed.total);
           const rounding = Math.max(0, Math.round((gross - discount - confirmed.total) * 100) / 100);
@@ -442,7 +450,7 @@ function PurchaseModal({
         payment: confirmed.paymentMethod as OrderInputPaymentMethod,
         deliveryDate: confirmed.deliveryDate,
       }
-    : { number: null, date: new Date(), name, contact, address, product, quantity, freeQuantity, bogo: product.bogoEnabled, subtotal, discount: upiDiscount, upiPercent: offer.actual, total, payment, deliveryDate };
+    : { number: null, date: new Date(), name, contact, address, product, color: selectedColor || null, size: selectedSize || null, quantity, freeQuantity, bogo: product.bogoEnabled, subtotal, discount: upiDiscount, upiPercent: offer.actual, total, payment, deliveryDate };
   const confirmedUpi = confirmed?.paymentMethod === OrderInputPaymentMethod.UPI;
 
   return (
@@ -501,7 +509,11 @@ function PurchaseModal({
             </div>
             <div className="checkout-product">
               <img src={product.images[0]} alt="" />
-              <div><strong>{product.name}</strong><span>{money(product.price)} each</span></div>
+              <div>
+                <strong>{product.name}</strong>
+                <span>{money(product.price)} each</span>
+                {(selectedColor || selectedSize) && <small className="checkout-variant">{[selectedColor && `Colour: ${selectedColor}`, selectedSize && `Size: ${selectedSize}`].filter(Boolean).join(" · ")}</small>}
+              </div>
               <strong>{money(subtotal)}</strong>
             </div>
             <div className={`checkout-bogo ${product.bogoEnabled ? "on" : "off"}`}>
@@ -645,8 +657,8 @@ function ProductPage() {
   const displayMoney = (value: number) => formatDisplayCurrency(value, displayCurrency.currency, displayCurrency.rate);
 
   useEffect(() => {
-    setSelectedColor("");
-    setSelectedSize("");
+    setSelectedColor(product?.colors?.[0] ?? "");
+    setSelectedSize(product?.sizes?.[0] ?? "");
     setSelectedQuantity(1);
     setVariantError("");
   }, [product?.id]);
@@ -779,7 +791,10 @@ function ProductPage() {
             <span className="sf-kicker">MADE TO MAKE EVERY DAY BETTER</span>
             <h2>Why you'll love it</h2>
             <div className="sf-story-grid">
-              {product.highlights.slice(0, 3).map((highlight, index) => <article key={highlight}><span>{String(index + 1).padStart(2, "0")}</span><strong>{highlight}</strong></article>)}
+              {product.highlights.slice(0, 3).map((highlight, index) => <article key={highlight}>
+                {product.images[index % product.images.length] && <img src={product.images[index % product.images.length]} alt="" loading="lazy" />}
+                <span>{String(index + 1).padStart(2, "0")}</span><strong>{highlight}</strong>
+              </article>)}
             </div>
           </div>
         </section>
