@@ -24,6 +24,7 @@ import {
 } from "@workspace/api-zod";
 import { rateLimit } from "../lib/rateLimit";
 import { DAY_MS, istDay } from "../lib/time";
+import { getDisplayCurrency } from "../lib/settings";
 
 const router: IRouter = Router();
 const analyticsId = "summary";
@@ -31,6 +32,17 @@ const ADMIN_SESSION_COOKIE = "buydo_admin_session";
 const ADMIN_SESSION_TTL_SECONDS = 30 * 60;
 
 const getSessionSecret = () => process.env.SESSION_SECRET ?? "";
+
+router.get("/currency-display", async (req, res) => {
+  const rawCountry = req.headers["cf-ipcountry"];
+  const localeCountry = req.headers["accept-language"]?.split(",")[0]?.split("-")[1]?.toUpperCase();
+  const country = typeof rawCountry === "string" && /^[A-Za-z]{2}$/.test(rawCountry) && rawCountry.toUpperCase() !== "XX"
+    ? rawCountry
+    : localeCountry && /^[A-Z]{2}$/.test(localeCountry) ? localeCountry : undefined;
+  res.setHeader("Cache-Control", "private, max-age=300");
+  res.setHeader("Vary", "CF-IPCountry, Accept-Language");
+  res.json(await getDisplayCurrency(country));
+});
 
 export const safeEqual = (left: string, right: string) => {
   const leftBuffer = Buffer.from(left);

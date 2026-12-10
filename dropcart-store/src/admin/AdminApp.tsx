@@ -116,7 +116,7 @@ type DatabaseOverview = {
   sizes: { name: string; bytes: number }[];
 };
 
-type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "data";
+type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "currency" | "data";
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
@@ -124,7 +124,7 @@ type ColorDraft = { name: string; image: string };
 type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "upiDiscountPercent" | "upiDiscountUpTo" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; upiDiscountPercent: string; upiDiscountUpTo: string; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
-const currency = (amount: number) => `$${amount.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+const currency = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const dateTime = (value: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(value));
 const dateOnly = (value: string | Date) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(new Date(value));
 const indiaDay = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date());
@@ -321,7 +321,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
   const payments = useQuery({ queryKey: ["admin", "payments"], queryFn: () => request<UnmatchedPayment[]>("/api/admin/payments"), refetchInterval: 20_000 });
   const listener = useQuery({ queryKey: ["admin", "listener"], queryFn: () => request<ListenerStatus>("/api/admin/listener"), refetchInterval: 60_000 });
   const reviews = useQuery({ queryKey: ["admin", "reviews"], queryFn: () => request<AdminReview[]>("/api/admin/reviews") });
-  const settings = useQuery({ queryKey: ["admin", "settings"], queryFn: () => request<{ reviewsEnabled: boolean }>("/api/admin/settings") });
+  const settings = useQuery({ queryKey: ["admin", "settings"], queryFn: () => request<{ reviewsEnabled: boolean; currencyRates: Record<string, number> }>("/api/admin/settings") });
   const customers = useQuery({ queryKey: ["admin", "customers"], queryFn: () => request<Customer[]>("/api/admin/customers") });
   const products = useQuery({ queryKey: ["admin", "products"], queryFn: () => request<Product[]>("/api/products") });
   const database = useQuery({ queryKey: ["admin", "database"], queryFn: () => request<DatabaseOverview>("/api/admin/db/overview") });
@@ -411,6 +411,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
     { id: "customers", label: "Customers", icon: Users },
     { id: "products", label: "Products", icon: Package },
     { id: "instagram", label: "Instagram", icon: Camera },
+    { id: "currency", label: "Currencies", icon: CircleDollarSign },
     { id: "data", label: "Data tools", icon: Database },
   ];
 
@@ -443,6 +444,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
         {tab === "customers" && <CustomersView customers={matchingCustomers} loading={customers.isLoading} error={customers.error} search={search} setSearch={setSearch} />}
         {tab === "products" && <ProductsView products={products.data ?? []} loading={products.isLoading} error={products.error} saveProduct={saveProduct.mutateAsync} deleteProduct={deleteProduct.mutate} pending={saveProduct.isPending || deleteProduct.isPending} />}
         {tab === "instagram" && <InstagramPanel />}
+        {tab === "currency" && <CurrencySettings rates={settings.data?.currencyRates} loading={settings.isLoading} error={settings.error} onSaved={() => { refresh(); setNotice("Currency rates saved. Storefront display prices are updated."); }} />}
         {tab === "data" && <DataTools database={database.data} loading={database.isLoading} error={database.error} purge={purge.mutateAsync} pending={purge.isPending} />}
         <footer className="bd-footer">BuyDo store operations <span>Updated {analytics.data?.generatedAt ? dateTime(analytics.data.generatedAt) : "when data loads"}</span></footer>
       </main>
@@ -500,7 +502,7 @@ function Overview({ data, loading, error, orders, onNavigate, onRetry }: { data?
     <p className="bd-data-note">Order value uses non-cancelled order totals. Online payments are not connected yet.</p>
     <div className="bd-charts-row">
       <Panel title="Order value and orders" eyebrow="DAILY TREND" className="bd-chart-panel">
-        {data.series.every((point) => point.revenue === 0 && point.orders === 0) ? <EmptyState label="No orders in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.series} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}><defs><linearGradient id="bd-revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#c2500f" stopOpacity={0.23} /><stop offset="95%" stopColor="#c2500f" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis yAxisId="revenue" tickLine={false} axisLine={false} width={58} tickFormatter={(value: number) => `$${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} /><YAxis yAxisId="orders" orientation="right" tickLine={false} axisLine={false} width={30} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Order value" ? currency(value) : value, name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Order value" stroke="#c2500f" fill="url(#bd-revenue)" strokeWidth={2.5} /><Area yAxisId="orders" type="monotone" dataKey="orders" name="Orders" stroke="#d97054" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>}
+        {data.series.every((point) => point.revenue === 0 && point.orders === 0) ? <EmptyState label="No orders in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.series} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}><defs><linearGradient id="bd-revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#c2500f" stopOpacity={0.23} /><stop offset="95%" stopColor="#c2500f" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#ece4dc" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis yAxisId="revenue" tickLine={false} axisLine={false} width={58} tickFormatter={(value: number) => `₹${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} /><YAxis yAxisId="orders" orientation="right" tickLine={false} axisLine={false} width={30} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Order value" ? currency(value) : value, name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Order value" stroke="#c2500f" fill="url(#bd-revenue)" strokeWidth={2.5} /><Area yAxisId="orders" type="monotone" dataKey="orders" name="Orders" stroke="#d97054" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>}
       </Panel>
       <Panel title="Traffic funnel" eyebrow="VISITS TO PURCHASE" className="bd-funnel-panel">
         <div className="bd-funnel-kpis"><div><strong>{k.clickRate.toFixed(1)}%</strong><span>visit to product click</span></div><div><strong>{k.conversion.toFixed(2)}%</strong><span>visit to order</span></div></div>
@@ -757,7 +759,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const addImage = () => setForm((current) => current && ({ ...current, images: [...current.images, ""] }));
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
   return <div className="bd-content">
-    <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed in the live database.</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
+    <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed live. Product and bundle prices are stored in INR (₹).</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
     {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
       <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label><label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label><label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
@@ -777,16 +779,63 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
           <label>Sizes<textarea maxLength={1229} placeholder={"S\nM\nL\nXL"} value={form.sizesText} onChange={(event) => setForm({ ...form, sizesText: event.target.value })} /></label>
         </div>
       </section>
-      <section className="bd-bundle-editor"><header><div><strong>Bundles</strong><small>Offers like "2 for $69". The price is the total for that many units. Leave empty for normal 1, 2, 3 quantity choices.</small></div><button type="button" className="bd-button secondary compact" onClick={addBundle} disabled={form.bundles.length >= 6}><Plus size={14} /> Add bundle</button></header>{form.bundles.map((bundle, index) => {
+      <section className="bd-bundle-editor"><header><div><strong>Bundles</strong><small>Offers like "2 for ₹699". The price is the total for that many units. Leave empty for normal 1, 2, 3 quantity choices.</small></div><button type="button" className="bd-button secondary compact" onClick={addBundle} disabled={form.bundles.length >= 6}><Plus size={14} /> Add bundle</button></header>{form.bundles.map((bundle, index) => {
         const quantity = Number(bundle.quantity); const price = Number(bundle.price); const regular = Number(form.price) * quantity;
         const save = quantity > 0 && price > 0 && regular > price ? Math.round((1 - price / regular) * 100) : 0;
-        return <div className="bd-bundle-row" key={`bundle-${index}`}><label><span>Units</span><input type="number" min="1" max="10" step="1" value={bundle.quantity} onChange={(event) => setBundle(index, { quantity: event.target.value })} /></label><label><span>Total price ($)</span><input type="number" min="0" step="0.01" placeholder="e.g. 69" value={bundle.price} onChange={(event) => setBundle(index, { price: event.target.value })} /></label><label><span>Name <small>optional</small></span><input maxLength={40} placeholder="e.g. Family pack" value={bundle.label} onChange={(event) => setBundle(index, { label: event.target.value })} /></label><label><span>Badge <small>optional</small></span><input maxLength={24} placeholder="e.g. Most popular" value={bundle.badge} onChange={(event) => setBundle(index, { badge: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeBundle(index)} aria-label={`Remove bundle ${index + 1}`}><Trash2 size={15} /></button>{save > 0 && <small className="bd-bundle-save">Customer saves {save}% vs the normal price</small>}</div>;
+        return <div className="bd-bundle-row" key={`bundle-${index}`}><label><span>Units</span><input type="number" min="1" max="10" step="1" value={bundle.quantity} onChange={(event) => setBundle(index, { quantity: event.target.value })} /></label><label><span>Total price (₹)</span><input type="number" min="0" step="0.01" placeholder="e.g. 699" value={bundle.price} onChange={(event) => setBundle(index, { price: event.target.value })} /></label><label><span>Name <small>optional</small></span><input maxLength={40} placeholder="e.g. Family pack" value={bundle.label} onChange={(event) => setBundle(index, { label: event.target.value })} /></label><label><span>Badge <small>optional</small></span><input maxLength={24} placeholder="e.g. Most popular" value={bundle.badge} onChange={(event) => setBundle(index, { badge: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeBundle(index)} aria-label={`Remove bundle ${index + 1}`}><Trash2 size={15} /></button>{save > 0 && <small className="bd-bundle-save">Customer saves {save}% vs the normal price</small>}</div>;
       })}</section>
       <label>Description<textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
       <section className="bd-image-editor"><header><div><strong>Product images</strong><small>Paste an image URL to preview it. Each image has its own row.</small></div><button type="button" className="bd-button secondary compact" onClick={addImage}><ImagePlus size={14} /> Add image</button></header>{form.images.map((image, index) => <div className="bd-image-row" key={`image-${index}`}><ProductImagePreview src={image} index={index} /><label><span>Image {index + 1} URL</span><input type="url" value={image} onChange={(event) => setImage(index, event.target.value)} placeholder="https://example.com/product.jpg" /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeImage(index)} disabled={form.images.length === 1} aria-label={`Remove image ${index + 1}`} title="Remove image"><Trash2 size={15} /></button></div>)}</section>
       <label>Highlights <small>One per line</small><textarea value={form.highlights.join("\n")} onChange={(event) => setTextList("highlights", event.target.value)} /></label>
       {formError && <p className="bd-error">{formError}</p>}<footer><button type="button" className="bd-button secondary" onClick={() => setForm(null)}>Cancel</button><button className="bd-button primary" disabled={pending}>Save product <Check size={15} /></button></footer>
     </form></section></div>}
+  </div>;
+}
+
+const CURRENCY_NAMES: Record<string, string> = {
+  INR: "Indian rupee", USD: "US dollar", EUR: "Euro", GBP: "British pound", CAD: "Canadian dollar",
+  AUD: "Australian dollar", NZD: "New Zealand dollar", SGD: "Singapore dollar", AED: "UAE dirham",
+  SAR: "Saudi riyal", JPY: "Japanese yen", CNY: "Chinese yuan", HKD: "Hong Kong dollar",
+  PKR: "Pakistani rupee", BDT: "Bangladeshi taka", NPR: "Nepalese rupee", LKR: "Sri Lankan rupee",
+  MYR: "Malaysian ringgit", IDR: "Indonesian rupiah", THB: "Thai baht", PHP: "Philippine peso",
+  ZAR: "South African rand", CHF: "Swiss franc", KRW: "South Korean won", BRL: "Brazilian real", MXN: "Mexican peso",
+};
+
+function CurrencySettings({ rates, loading, error, onSaved }: { rates?: Record<string, number>; loading: boolean; error: Error | null; onSaved: () => void }) {
+  const [draft, setDraft] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  useEffect(() => {
+    if (rates) setDraft(Object.fromEntries(Object.entries(rates).map(([code, rate]) => [code, String(rate)])));
+  }, [rates]);
+
+  const save = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setSaveError("");
+    try {
+      const currencyRates = Object.fromEntries(Object.entries(draft).map(([code, value]) => [code, Number(value)]));
+      await request("/api/admin/currency-rates", { method: "PUT", body: JSON.stringify({ currencyRates }) });
+      onSaved();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : "Could not save currency rates");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  return <div className="bd-content">
+    <div className="bd-page-intro"><div><h2>Local display currencies</h2><p>Set the storefront display conversion for each currency. Product prices and payments remain in INR.</p></div><span className="bd-data-stamp"><CircleDollarSign size={15} /> INR is the source currency</span></div>
+    <section className="bd-panel bd-currency-panel">
+      <header><div><span className="bd-overline">MANUALLY CONFIGURED</span><h2>Exchange rates</h2></div></header>
+      {loading ? <ListSkeleton rows={5} /> : error ? <div className="bd-state error">{error.message}</div> : <form onSubmit={save}>
+        <p>Each value is how many units of that currency equal ₹1. Starter rates are prefilled; review and update them when needed. Rates are not automatically refreshed.</p>
+        <div className="bd-currency-grid">{Object.entries(CURRENCY_NAMES).map(([code, name]) => <label key={code}><span><strong>{code}</strong><small>{name}</small></span><input aria-label={`${code} exchange rate`} type="number" min="0.000001" max="1000000" step="any" required disabled={code === "INR"} value={draft[code] ?? ""} onChange={(event) => setDraft((current) => ({ ...current, [code]: event.target.value }))} /></label>)}</div>
+        <p className="bd-currency-note"><Check size={15} /> Checkout totals, UPI payment links, refunds, and recorded order amounts continue to use INR.</p>
+        {saveError && <p className="bd-error">{saveError}</p>}
+        <button className="bd-button primary" disabled={pending || loading}>{pending ? "Saving rates..." : "Save display rates"}<Check size={15} /></button>
+      </form>}
+    </section>
   </div>;
 }
 

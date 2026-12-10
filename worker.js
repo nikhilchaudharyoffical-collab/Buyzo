@@ -8,6 +8,7 @@ export default {
     const target = new URL(url.pathname + url.search, BACKEND);
     const headers = new Headers(request.headers);
     headers.delete("host");
+    if (request.cf?.country) headers.set("cf-ipcountry", request.cf.country);
     const upstream = await fetch(
       new Request(target.toString(), {
         method: request.method,

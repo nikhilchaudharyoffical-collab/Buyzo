@@ -681,8 +681,9 @@
   .bd-rail { position: static; box-shadow: none; padding: 12px 14px; }
   .bd-rail .bd-admin-brand { padding: 0; }
   .bd-rail::after { display: none; }
-  .bd-rail nav { position: fixed; z-index: 100; left: 0; right: 0; bottom: 0; gap: 2px; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #17120f; }
-  .bd-rail nav button { position: relative; flex: 1 0 68px; flex-direction: column; justify-content: center; gap: 4px; min-height: 52px; padding: 4px; font-size: 11px; }
+  .bd-rail nav { position: fixed; z-index: 100; left: 0; right: 0; bottom: 0; gap: 2px; overflow-x: auto; justify-content: flex-start; scrollbar-width: none; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #17120f; }
+  .bd-rail nav::-webkit-scrollbar { display: none; }
+  .bd-rail nav button { position: relative; flex: 1 0 58px; flex-direction: column; justify-content: center; gap: 4px; min-height: 52px; padding: 4px; font-size: 11px; }
   .bd-rail nav button:hover { transform: none; }
   .bd-rail nav button svg { width: 19px; }
   .bd-rail nav button b { position: absolute; top: 2px; right: 8px; }
@@ -697,6 +698,24 @@
   .bd-table .bd-order-status { width: 100%; min-height: 40px; }
 }
 .bd-admin .bd-button { white-space: nowrap; }
+.bd-admin .bd-button.primary { color: #17120f; border-color: #ff8f4a; background: #ff8f4a; box-shadow: none; }
+.bd-admin .bd-button.primary:hover { background: #ffa166; border-color: #ffa166; box-shadow: 0 7px 20px rgba(255,143,74,.25); }
+.bd-admin .bd-panel, .bd-admin .bd-today-grid, .bd-admin .bd-metrics, .bd-admin .bd-table-wrap, .bd-admin .bd-product-row, .bd-admin .bd-customer-list { border-radius: 20px; }
+.bd-admin .bd-panel { box-shadow: 0 2px 8px rgba(40,28,20,.035), 0 10px 28px rgba(40,28,20,.045); }
+.bd-currency-panel { padding: 22px; }
+.bd-currency-panel > header { margin: -22px -22px 18px; padding: 18px 22px; border-bottom: 1px solid var(--admin-line); }
+.bd-currency-panel > header h2 { margin: 5px 0 0; font: 800 23px "Bricolage Grotesque", Inter, sans-serif; }
+.bd-currency-panel form > p { color: var(--admin-muted); line-height: 1.6; }
+.bd-currency-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 9px; margin: 18px 0; }
+.bd-currency-grid label { min-width: 0; display: grid; grid-template-columns: minmax(0,1fr) minmax(100px,.8fr); gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid var(--admin-line); border-radius: 14px; background: #fff; }
+.bd-currency-grid label > span { display: grid; gap: 2px; }
+.bd-currency-grid label strong { color: var(--admin-ink); font-size: 13px; }
+.bd-currency-grid label small { color: var(--admin-muted); font-size: 11px; }
+.bd-currency-grid input { width: 100%; min-width: 0; min-height: 38px; padding: 6px 9px; border: 1px solid var(--admin-line); border-radius: 10px; background: #fbf7f2; color: var(--admin-ink); }
+.bd-currency-grid input:disabled { color: var(--admin-muted); }
+.bd-currency-note { display: flex; align-items: flex-start; gap: 8px; padding: 12px; border-radius: 13px; background: #e3f4ea; color: #137a52 !important; font-weight: 600; }
+.bd-currency-note svg { flex: none; }
+@media (max-width: 560px) { .bd-currency-grid { grid-template-columns: 1fr; } .bd-currency-panel { padding: 16px; } .bd-currency-panel > header { margin: -16px -16px 14px; padding: 16px; } }
 @media (min-width: 761px) {
   .bd-admin .bd-today-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
   .bd-admin .bd-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }

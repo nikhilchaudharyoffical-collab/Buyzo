@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { analyticsDailyTable, db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable, reviewsTable } from "@workspace/db";
 import { markOrderPaid } from "./payments";
-import { reviewsSwitchOn, setReviewsSwitch } from "../lib/settings";
+import { getCurrencyRates, reviewsSwitchOn, setCurrencyRates, setReviewsSwitch } from "../lib/settings";
 import { requireAdminAuth } from "./store";
 import { DAY_MS, istDay, istHour, istLabel, istWeekday } from "../lib/time";
 
@@ -23,7 +23,25 @@ router.get("/listener", async (_req, res) => {
 
 // ================= Store switches =================
 router.get("/settings", async (_req, res) => {
-  res.json({ reviewsEnabled: await reviewsSwitchOn() });
+  res.json({ reviewsEnabled: await reviewsSwitchOn(), currencyRates: await getCurrencyRates() });
+});
+
+router.put("/currency-rates", async (req, res) => {
+  const rates = req.body?.currencyRates;
+  if (!rates || typeof rates !== "object" || Array.isArray(rates)) {
+    res.status(400).json({ error: "currencyRates must be an object of ISO currency codes and positive rates" });
+    return;
+  }
+  const entries = Object.entries(rates as Record<string, unknown>);
+  if (entries.length > 40 || entries.some(([code, rate]) =>
+    !/^[A-Z]{3}$/.test(code) || typeof rate !== "number" || !Number.isFinite(rate) || rate <= 0 || rate > 1_000_000,
+  )) {
+    res.status(400).json({ error: "Each currency rate must use a three-letter code and a positive number no greater than 1,000,000" });
+    return;
+  }
+  const parsed = Object.fromEntries(entries) as Record<string, number>;
+  await setCurrencyRates(parsed);
+  res.json({ currencyRates: { ...parsed, INR: 1 } });
 });
 
 router.put("/settings", async (req, res) => {

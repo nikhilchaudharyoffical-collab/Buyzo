@@ -69,6 +69,7 @@ import { AdminApp as BuyDoAdmin } from "@/admin/AdminApp";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { UpiPaymentCard } from "@/components/upi-payment-card";
 import { PayIcon } from "@/components/pay-icons";
+import { CurrencyProvider, formatDisplayCurrency, useCurrencyDisplay } from "@/lib/currency";
 
 const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
@@ -306,14 +307,20 @@ function InvoiceCard({ d }: { d: InvoiceData }) {
 function PurchaseModal({
   product,
   onClose,
+  initialQuantity,
+  selectedColor,
+  selectedSize,
 }: {
   product: Product;
   onClose: () => void;
+  initialQuantity: number;
+  selectedColor?: string;
+  selectedSize?: string;
 }) {
   // If the page was reloaded while a UPI payment was open, pick the unpaid order up again.
   const [restored] = useState(() => loadPendingUpi(product.id));
   const [step, setStep] = useState<"details" | "payment">(restored ? "payment" : "details");
-  const [quantity, setQuantity] = useState(restored?.order.quantity ?? 1);
+  const [quantity, setQuantity] = useState(restored?.order.quantity ?? initialQuantity);
   const [payment, setPayment] = useState<OrderInputPaymentMethod>(restored ? OrderInputPaymentMethod.UPI : product.codEnabled === false ? OrderInputPaymentMethod.UPI : OrderInputPaymentMethod.COD);
   const [name, setName] = useState(restored?.order.customerName ?? "");
   const [contact, setContact] = useState(restored?.order.customerContact ?? "");
@@ -329,7 +336,7 @@ function PurchaseModal({
   const createOrder = useCreateOrder({ request: { headers: deviceHeaders() } });
   const trackEvent = useTrackAnalyticsEvent();
   const isUpi = payment === OrderInputPaymentMethod.UPI;
-  const subtotal = product.price * quantity;
+  const subtotal = product.bundles?.find((bundle) => bundle.quantity === quantity)?.price ?? product.price * quantity;
   const freeQuantity = product.bogoEnabled ? quantity : 0; // Buy 1 Get 1: one free unit for every unit bought
   const maxQuantity = Math.max(1, product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock);
   const offer = upiOffer(product);
@@ -378,6 +385,8 @@ function PurchaseModal({
         data: {
           productId: product.id,
           productName: product.name,
+          color: selectedColor,
+          size: selectedSize,
           quantity,
           total,
           paymentMethod: payment,
@@ -624,7 +633,31 @@ function ProductPage() {
   const [isCheckoutOpen, setCheckoutOpen] = useState(() => !!loadPendingUpi());
   const trackEvent = useTrackAnalyticsEvent();
   const reviewData = useReviews();
-  const product = products?.[0];
+  const [activeProductId, setActiveProductId] = useState<string | null>(null);
+  const buyButtonRef = useRef<HTMLDivElement>(null);
+  const [showSticky, setShowSticky] = useState(false);
+  const [selectedColor, setSelectedColor] = useState("");
+  const [selectedSize, setSelectedSize] = useState("");
+  const [selectedQuantity, setSelectedQuantity] = useState(1);
+  const [variantError, setVariantError] = useState("");
+  const product = products?.find((item) => item.id === activeProductId) ?? products?.[0];
+  const displayCurrency = useCurrencyDisplay();
+  const displayMoney = (value: number) => formatDisplayCurrency(value, displayCurrency.currency, displayCurrency.rate);
+
+  useEffect(() => {
+    setSelectedColor("");
+    setSelectedSize("");
+    setSelectedQuantity(1);
+    setVariantError("");
+  }, [product?.id]);
+
+  useEffect(() => {
+    const target = buyButtonRef.current;
+    if (!target || typeof IntersectionObserver === "undefined") return;
+    const observer = new IntersectionObserver(([entry]) => setShowSticky(!entry.isIntersecting), { threshold: 0 });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [product?.id]);
 
   // Count one visit per page load. (It used to re-run when the product loaded, so every visit counted twice.)
   const visitSent = useRef(false);
@@ -641,6 +674,10 @@ function ProductPage() {
   // With Buy 1 Get 1 every order needs two units, so a single unit left can't be sold.
   const soldOut = product.stock < (product.bogoEnabled ? 2 : 1);
   const openCheckout = () => {
+    if ((product.colors?.length && !selectedColor) || (product.sizes?.length && !selectedSize)) {
+      setVariantError("Choose your options before continuing.");
+      return;
+    }
     trackEvent.mutate({ data: { type: "click", productId: product.id } });
     setCheckoutOpen(true);
   };
@@ -663,6 +700,7 @@ function ProductPage() {
           <ProductGallery product={product} />
 
           <section className="sf-buy" aria-label="Buy this product">
+            <span className="sf-kicker">{product.category} · MADE FOR EVERY DAY</span>
             <h1>{product.name}</h1>
             {reviewData.summary.count > 0 && (
               <a className="sf-rating" href="#ratings" aria-label={`Rated ${reviewData.summary.average} out of 5 from ${reviewData.summary.count} reviews`}>
@@ -672,11 +710,24 @@ function ProductPage() {
             )}
 
             <div className="sf-price">
-              <strong>{money(product.price)}</strong>
-              <s>{money(product.compareAtPrice)}</s>
+              <strong>{displayMoney(product.price)}</strong>
+              <s>{displayMoney(product.compareAtPrice)}</s>
               {discountPercent > 0 && <span>{discountPercent}% off</span>}
             </div>
-            <p className="sf-tax">Inclusive of all taxes</p>
+            <p className="sf-tax">Approximate local display price · orders and payments are charged in INR ({money(product.price)}).</p>
+
+            {(product.colors?.length > 0 || product.sizes?.length > 0) && <div className={`sf-options${variantError ? " has-error" : ""}`}>
+              {product.colors?.length > 0 && <fieldset><legend>Colour{selectedColor && ` · ${selectedColor}`}</legend><div className="sf-swatches">{product.colors.map((color, index) => <button key={color} type="button" className={selectedColor === color ? "selected" : ""} aria-label={`Select ${color}`} aria-pressed={selectedColor === color} onClick={() => { setSelectedColor(color); setVariantError(""); }} style={{ backgroundColor: ["#24221f", "#c89d73", "#a9b5b2", "#db885d"][index % 4], ...(product.colorImages?.[index] ? { backgroundImage: `url("${product.colorImages[index]}")` } : {}) }} />)}</div></fieldset>}
+              {product.sizes?.length > 0 && <fieldset><legend>Size{selectedSize && ` · ${selectedSize}`}</legend><div className="sf-sizes">{product.sizes.map((size) => <button key={size} type="button" className={selectedSize === size ? "selected" : ""} aria-pressed={selectedSize === size} onClick={() => { setSelectedSize(size); setVariantError(""); }}>{size}</button>)}</div></fieldset>}
+              {variantError && <p role="alert">{variantError}</p>}
+            </div>}
+
+            {product.bundles?.length > 0 ? <div className="sf-bundle-list" aria-label="Choose a bundle">
+              {!product.bundles.some((bundle) => bundle.quantity === 1) && <button type="button" className={selectedQuantity === 1 ? "selected" : ""} onClick={() => setSelectedQuantity(1)}><span className="sf-bundle-radio" /><span className="sf-bundle-info"><strong>Single item</strong><small>1 item · regular price</small></span><b>{displayMoney(product.price)}</b></button>}
+              {product.bundles.map((bundle, index) => <button key={`${bundle.quantity}-${index}`} type="button" className={selectedQuantity === bundle.quantity ? "selected" : ""} disabled={bundle.quantity > (product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock)} onClick={() => setSelectedQuantity(bundle.quantity)}>
+                <span className="sf-bundle-radio" /><span className="sf-bundle-info"><strong>{bundle.label || `${bundle.quantity} pieces`}{bundle.badge && <small>{bundle.badge}</small>}</strong><small>{bundle.quantity} item{bundle.quantity === 1 ? "" : "s"} · save {Math.max(0, Math.round((1 - bundle.price / (product.price * bundle.quantity)) * 100))}%</small></span><b>{displayMoney(bundle.price)}</b>
+              </button>)}
+            </div> : <div className="sf-quantity"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setSelectedQuantity((quantity) => Math.max(1, quantity - 1))}>−</button><strong>{selectedQuantity}</strong><button type="button" aria-label="Increase quantity" onClick={() => setSelectedQuantity((quantity) => Math.min(product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock, quantity + 1))}>+</button></div><b>{displayMoney(product.price * selectedQuantity)}</b></div>}
 
             <div className="sf-offers">
               <h2>Offers</h2>
@@ -709,7 +760,7 @@ function ProductPage() {
             </p>
 
             {product.bogoEnabled && !soldOut && <BogoBadge className="sf-bogo-strip" />}
-            <div className="sf-cta-wrap">
+            <div className="sf-cta-wrap" ref={buyButtonRef}>
               {product.bogoEnabled && !soldOut && <BogoSticker className="sf-cta-sticker" />}
               <button className="sf-cta" onClick={openCheckout} disabled={soldOut}>{soldOut ? "Out of stock" : "Buy now"}</button>
             </div>
@@ -722,6 +773,29 @@ function ProductPage() {
             </ul>
           </section>
         </div>
+
+        <section className="sf-section" id="why-love-it">
+          <div className="sf-story">
+            <span className="sf-kicker">MADE TO MAKE EVERY DAY BETTER</span>
+            <h2>Why you'll love it</h2>
+            <div className="sf-story-grid">
+              {product.highlights.slice(0, 3).map((highlight, index) => <article key={highlight}><span>{String(index + 1).padStart(2, "0")}</span><strong>{highlight}</strong></article>)}
+            </div>
+          </div>
+        </section>
+
+        <section className="sf-reassurance" aria-label="Shopping reassurance">
+          <article><Truck size={22} /><strong>Free delivery</strong><span>On every order, right to your door.</span></article>
+          <article><RotateCcw size={22} /><strong>7-day easy returns</strong><span>Try it at home, return it with confidence.</span></article>
+          <article><ShieldCheck size={22} /><strong>Secure checkout</strong><span>Choose UPI or cash on delivery.</span></article>
+        </section>
+
+        <ReviewsSection data={reviewData} />
+
+        {products.length > 1 && <section className="sf-section sf-more">
+          <span className="sf-kicker">A LITTLE MORE TO LOVE</span><h2>More from BuyDo</h2>
+          <div className="sf-more-grid">{products.map((item) => <button key={item.id} className={item.id === product.id ? "active" : ""} onClick={() => { setActiveProductId(item.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><img src={item.images[0]} alt="" loading="lazy" /><strong>{item.name}</strong><span>{displayMoney(item.price)}</span></button>)}</div>
+        </section>}
 
         <section className="sf-section" id="details">
           <h2>About this product</h2>
@@ -737,8 +811,9 @@ function ProductPage() {
         </section>
 
         <section className="sf-section" id="delivery">
-          <h2>Delivery, returns and payment</h2>
-          <div className="sf-faq">
+          <div className="sf-faq-layout">
+            <div><span className="sf-kicker">HERE TO HELP</span><h2>Frequently asked questions</h2></div>
+            <div className="sf-faq">
             <details open>
               <summary>How long does delivery take?<ChevronRight size={16} /></summary>
               <p>{modes.both ? "Orders paid with UPI arrive in about 5 days. Cash on delivery orders arrive in about 10 days." : modes.upi ? "Orders arrive in about 5 days." : "Orders arrive in about 10 days."} Delivery is free on every order.</p>
@@ -755,10 +830,9 @@ function ProductPage() {
               <summary>Which payment methods can I use?<ChevronRight size={16} /></summary>
               <p>{!modes.upi ? "This product is sold with cash on delivery: pay when your order arrives." : `Pay with any UPI app (PhonePe, Google Pay, Paytm and more)${upiOffer(product).active ? ` and get ${upiOffer(product).extra.toLowerCase()}` : ""}${modes.cod ? ", or choose cash on delivery." : "."}`}</p>
             </details>
+            </div>
           </div>
         </section>
-
-        <ReviewsSection data={reviewData} />
       </main>
 
       <footer className="sf-footer">
@@ -770,14 +844,14 @@ function ProductPage() {
         </div>
       </footer>
 
-      <div className="sf-sticky">
-        <div><small>Price</small><strong>{money(product.price)}</strong></div>
+      {showSticky && <div className="sf-sticky">
+        <div><small>Approx. · billed in INR</small><strong>{displayMoney(product.price)}</strong></div>
         <div className="sf-cta-wrap">
           {product.bogoEnabled && !soldOut && <BogoSticker className="sf-cta-sticker" />}
           <button className="sf-cta" onClick={openCheckout} disabled={soldOut}>{soldOut ? "Out of stock" : "Buy now"}</button>
-        </div>
+        </div>}
       </div>
-      {isCheckoutOpen && <PurchaseModal product={product} onClose={() => setCheckoutOpen(false)} />}
+      {isCheckoutOpen && <PurchaseModal product={product} initialQuantity={selectedQuantity} selectedColor={selectedColor || undefined} selectedSize={selectedSize || undefined} onClose={() => setCheckoutOpen(false)} />}
     </div>
   );
 }
@@ -965,5 +1039,5 @@ export default function App() {
     return () => window.clearInterval(interval);
   }, []);
 
-  return <QueryClientProvider client={queryClient}><TooltipProvider><WouterRouter base={basePath}><Router /></WouterRouter><Toaster /></TooltipProvider></QueryClientProvider>;
+  return <QueryClientProvider client={queryClient}><TooltipProvider><CurrencyProvider><WouterRouter base={basePath}><Router /></WouterRouter></CurrencyProvider><Toaster /></TooltipProvider></QueryClientProvider>;
 }
