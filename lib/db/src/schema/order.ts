@@ -5,17 +5,14 @@
  * API specification
  * OpenAPI spec version: 0.1.0
  */
-import type { OrderPaymentMethod } from './orderPaymentMethod';
-import type { OrderStatus } from './orderStatus';
-
 export interface Order {
   id: string;
   productId: string;
   productName: string;
   quantity: number;
   total: number;
-  paymentMethod: OrderPaymentMethod;
-  status: OrderStatus;
+  paymentMethod: 'COD' | 'UPI';
+  status: 'Processing' | 'Confirmed' | 'Shipped' | 'Delivered' | 'Cancelled';
   deliveryDate: Date;
   createdAt: Date;
   customerName: string;

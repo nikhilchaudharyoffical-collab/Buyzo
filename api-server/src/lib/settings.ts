@@ -3,6 +3,7 @@ import { db, productsTable, storeSettingsTable } from "@workspace/db";
 
 const REVIEWS_KEY = "reviews_enabled";
 const CURRENCY_RATES_KEY = "currency_rates";
+const DIGITAL_EMAIL_KEY = "digital_email_enabled";
 
 export const DEFAULT_CURRENCY_RATES: Record<string, number> = {
   INR: 1,
@@ -82,6 +83,19 @@ export const setReviewsSwitch = async (enabled: boolean): Promise<void> => {
   await db
     .insert(storeSettingsTable)
     .values({ key: REVIEWS_KEY, value: enabled ? "true" : "false" })
+    .onConflictDoUpdate({ target: storeSettingsTable.key, set: { value: enabled ? "true" : "false" } });
+};
+
+/** Global switch for sending digital-download emails. Default is OFF until a domain and Resend are configured. */
+export const digitalEmailEnabled = async (): Promise<boolean> => {
+  const [row] = await db.select().from(storeSettingsTable).where(eq(storeSettingsTable.key, DIGITAL_EMAIL_KEY));
+  return row?.value === "true";
+};
+
+export const setDigitalEmailEnabled = async (enabled: boolean): Promise<void> => {
+  await db
+    .insert(storeSettingsTable)
+    .values({ key: DIGITAL_EMAIL_KEY, value: enabled ? "true" : "false" })
     .onConflictDoUpdate({ target: storeSettingsTable.key, set: { value: enabled ? "true" : "false" } });
 };
 

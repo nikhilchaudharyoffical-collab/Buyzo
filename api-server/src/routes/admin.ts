@@ -2,7 +2,7 @@ import { Router, type IRouter } from "express";
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { analyticsDailyTable, db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable, reviewsTable } from "@workspace/db";
 import { fulfillDigitalOrder, markOrderPaid } from "./payments";
-import { getCurrencyRates, reviewsSwitchOn, setCurrencyRates, setReviewsSwitch } from "../lib/settings";
+import { digitalEmailEnabled, getCurrencyRates, reviewsSwitchOn, setCurrencyRates, setDigitalEmailEnabled, setReviewsSwitch } from "../lib/settings";
 import { requireAdminAuth } from "./store";
 import { DAY_MS, istDay, istHour, istLabel, istWeekday } from "../lib/time";
 import { randomUUID } from "node:crypto";
@@ -25,7 +25,7 @@ router.get("/listener", async (_req, res) => {
 
 // ================= Store switches =================
 router.get("/settings", async (_req, res) => {
-  res.json({ reviewsEnabled: await reviewsSwitchOn(), currencyRates: await getCurrencyRates() });
+  res.json({ reviewsEnabled: await reviewsSwitchOn(), digitalEmailEnabled: await digitalEmailEnabled(), currencyRates: await getCurrencyRates() });
 });
 
 router.post("/digital-upload", async (req, res) => {
@@ -68,12 +68,13 @@ router.put("/currency-rates", async (req, res) => {
 });
 
 router.put("/settings", async (req, res) => {
-  if (typeof req.body?.reviewsEnabled !== "boolean") {
-    res.status(400).json({ error: "reviewsEnabled must be true or false" });
+  if (typeof req.body?.reviewsEnabled === "boolean") await setReviewsSwitch(req.body.reviewsEnabled);
+  if (typeof req.body?.digitalEmailEnabled === "boolean") await setDigitalEmailEnabled(req.body.digitalEmailEnabled);
+  if (typeof req.body?.reviewsEnabled !== "boolean" && typeof req.body?.digitalEmailEnabled !== "boolean") {
+    res.status(400).json({ error: "reviewsEnabled or digitalEmailEnabled must be true or false" });
     return;
   }
-  await setReviewsSwitch(req.body.reviewsEnabled);
-  res.json({ reviewsEnabled: req.body.reviewsEnabled });
+  res.json({ reviewsEnabled: await reviewsSwitchOn(), digitalEmailEnabled: await digitalEmailEnabled(), currencyRates: await getCurrencyRates() });
 });
 
 // ================= Reviews: customers publish straight away, the admin can hide or delete =================

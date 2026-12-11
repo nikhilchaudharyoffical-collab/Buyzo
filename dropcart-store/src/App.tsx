@@ -788,7 +788,7 @@ function ProductPage() {
             </ul>
 
             {isDigitalProduct ? (
-              <div className="sf-ship digital"><Download size={18} /><div><strong>Available immediately after payment</strong><span>Secure download link in My orders and email</span></div></div>
+              <div className="sf-ship digital"><Download size={18} /><div><strong>Available immediately after payment</strong><span>Secure download link in My Orders</span></div></div>
             ) : (<div className="sf-ship">
               <Truck size={18} />
               <div>

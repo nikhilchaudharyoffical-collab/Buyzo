@@ -19,6 +19,7 @@ import {
   Eye,
   ImagePlus,
   LogOut,
+  Mail,
   Package,
   Plus,
   Receipt,
@@ -116,7 +117,7 @@ type DatabaseOverview = {
   sizes: { name: string; bytes: number }[];
 };
 
-type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "currency" | "data";
+type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "currency" | "deliveries" | "data";
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
@@ -322,7 +323,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
   const payments = useQuery({ queryKey: ["admin", "payments"], queryFn: () => request<UnmatchedPayment[]>("/api/admin/payments"), refetchInterval: 20_000 });
   const listener = useQuery({ queryKey: ["admin", "listener"], queryFn: () => request<ListenerStatus>("/api/admin/listener"), refetchInterval: 60_000 });
   const reviews = useQuery({ queryKey: ["admin", "reviews"], queryFn: () => request<AdminReview[]>("/api/admin/reviews") });
-  const settings = useQuery({ queryKey: ["admin", "settings"], queryFn: () => request<{ reviewsEnabled: boolean; currencyRates: Record<string, number> }>("/api/admin/settings") });
+  const settings = useQuery({ queryKey: ["admin", "settings"], queryFn: () => request<{ reviewsEnabled: boolean; digitalEmailEnabled: boolean; currencyRates: Record<string, number> }>("/api/admin/settings") });
   const customers = useQuery({ queryKey: ["admin", "customers"], queryFn: () => request<Customer[]>("/api/admin/customers") });
   const products = useQuery({ queryKey: ["admin", "products"], queryFn: () => request<Product[]>("/api/products") });
   const database = useQuery({ queryKey: ["admin", "database"], queryFn: () => request<DatabaseOverview>("/api/admin/db/overview") });
@@ -355,6 +356,10 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
   const reviewsSwitch = useMutation({
     mutationFn: (reviewsEnabled: boolean) => request<{ reviewsEnabled: boolean }>("/api/admin/settings", { method: "PUT", body: JSON.stringify({ reviewsEnabled }) }),
     onSuccess: (data) => { refresh(); setNotice(data.reviewsEnabled ? "Review collection is ON for the store." : "Review collection is OFF for the store."); },
+  });
+  const digitalEmailSwitch = useMutation({
+    mutationFn: (digitalEmailEnabled: boolean) => request<{ digitalEmailEnabled: boolean }>("/api/admin/settings", { method: "PUT", body: JSON.stringify({ digitalEmailEnabled }) }),
+    onSuccess: (data) => { refresh(); setNotice(data.digitalEmailEnabled ? "Digital download emails are ON." : "Digital download emails are OFF. Downloads still work in My Orders."); },
   });
   const reviewDelete = useMutation({
     mutationFn: (id: string) => request(`/api/admin/reviews/${encodeURIComponent(id)}`, { method: "DELETE" }),
@@ -413,6 +418,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
     { id: "products", label: "Products", icon: Package },
     { id: "instagram", label: "Instagram", icon: Camera },
     { id: "currency", label: "Currencies", icon: CircleDollarSign },
+    { id: "deliveries", label: "Deliveries", icon: Mail },
     { id: "data", label: "Data tools", icon: Database },
   ];
 
@@ -446,6 +452,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
         {tab === "products" && <ProductsView products={products.data ?? []} loading={products.isLoading} error={products.error} saveProduct={saveProduct.mutateAsync} deleteProduct={deleteProduct.mutate} pending={saveProduct.isPending || deleteProduct.isPending} />}
         {tab === "instagram" && <InstagramPanel />}
         {tab === "currency" && <CurrencySettings rates={settings.data?.currencyRates} loading={settings.isLoading} error={settings.error} onSaved={() => { refresh(); setNotice("Currency rates saved. Storefront display prices are updated."); }} />}
+        {tab === "deliveries" && <DigitalDeliverySettings enabled={settings.data?.digitalEmailEnabled ?? false} loading={settings.isLoading} switching={digitalEmailSwitch.isPending} onToggle={(enabled) => digitalEmailSwitch.mutate(enabled)} />}
         {tab === "data" && <DataTools database={database.data} loading={database.isLoading} error={database.error} purge={purge.mutateAsync} pending={purge.isPending} />}
         <footer className="bd-footer">BuyDo store operations <span>Updated {analytics.data?.generatedAt ? dateTime(analytics.data.generatedAt) : "when data loads"}</span></footer>
       </main>
@@ -877,6 +884,32 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       {formError && <p className="bd-error">{formError}</p>}<footer><button type="button" className="bd-button secondary" onClick={() => setForm(null)}>Cancel</button><button className="bd-button primary" disabled={pending}>Save product <Check size={15} /></button></footer>
     </form></section></div>}
   </div>;
+}
+
+function DigitalDeliverySettings({ enabled, loading, switching, onToggle }: { enabled: boolean; loading: boolean; switching: boolean; onToggle: (enabled: boolean) => void }) {
+  return (
+    <div className="bd-content">
+      <div className="bd-page-intro">
+        <div><h2>Digital delivery</h2><p>Control Resend download emails separately from secure in-store downloads.</p></div>
+      </div>
+      {loading ? <ListSkeleton rows={2} /> : (
+        <section className="bd-switches bd-delivery-settings">
+          <label className="bd-switch-row">
+            <input type="checkbox" checked={enabled} onChange={(event) => onToggle(event.target.checked)} disabled={switching} />
+            <span className="bd-switch" aria-hidden="true" />
+            <span>
+              <strong>Send download email after payment</strong>
+              <small>Requires RESEND_API_KEY, RESEND_FROM and a verified sending domain. Keep this off until DNS/domain verification is complete.</small>
+            </span>
+          </label>
+          <div className="bd-delivery-fallback">
+            <strong>{enabled ? "Email + in-store delivery ON" : "In-store delivery ON · Email OFF"}</strong>
+            <p>Digital downloads always remain available on the confirmation screen and from My Orders after UPI payment is confirmed.</p>
+          </div>
+        </section>
+      )}
+    </div>
+  );
 }
 
 const CURRENCY_NAMES: Record<string, string> = {

@@ -5,6 +5,7 @@ import { db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsT
 import { rateLimit } from "../lib/rateLimit";
 import { r2Presign } from "../lib/r2";
 import { sendDigitalDeliveryEmail } from "../lib/resend";
+import { digitalEmailEnabled } from "../lib/settings";
 
 const router: IRouter = Router();
 
@@ -31,6 +32,7 @@ export const markOrderPaid = async (tx: Tx, orderId: string): Promise<boolean> =
 };
 
 export const fulfillDigitalOrder = async (orderId: string) => {
+  if (!(await digitalEmailEnabled())) return false;
   const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId));
   if (!order?.paidAt || !order.customerEmail) return false;
   const [product] = await db.select().from(productsTable).where(eq(productsTable.id, order.productId));
