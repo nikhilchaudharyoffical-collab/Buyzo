@@ -8,10 +8,17 @@
 
 import type { Bundle } from './bundle';
 
+export interface DigitalAsset {
+  name: string;
+  key: string;
+  instructions?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
   category: string;
+  productType: 'physical' | 'digital';
   description: string;
   price: number;
   compareAtPrice: number;
@@ -30,4 +37,6 @@ export interface Product {
   colors: string[];
   colorImages: string[];
   sizes: string[];
+  digitalAssets: DigitalAsset[];
+  digitalDownloadLimit: number;
 }

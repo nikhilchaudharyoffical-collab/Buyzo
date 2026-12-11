@@ -8,6 +8,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  Download,
   Eye,
   ImagePlus,
   LayoutDashboard,
@@ -331,20 +332,23 @@ function PurchaseModal({
   const [name, setName] = useState(restored?.order.customerName ?? "");
   const [contact, setContact] = useState(restored?.order.customerContact ?? "");
   const [address, setAddress] = useState(restored?.order.address ?? "");
+  const [email, setEmail] = useState(restored?.order.customerEmail ?? "");
   const [confirmed, setConfirmed] = useState<Order | null>(null);
   // UPI: the order is created first (so it has a real order ID for the payment note), then the pay card opens on top.
   const [pendingUpi, setPendingUpi] = useState<Order | null>(restored?.order ?? null);
   const [pendingEndsAt, setPendingEndsAt] = useState<number | undefined>(restored?.endsAt);
   const [upiOpen, setUpiOpen] = useState(!!restored);
   const [expiredNotice, setExpiredNotice] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
   const [justSelected, setJustSelected] = useState<OrderInputPaymentMethod | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const createOrder = useCreateOrder({ request: { headers: deviceHeaders() } });
   const trackEvent = useTrackAnalyticsEvent();
   const isUpi = payment === OrderInputPaymentMethod.UPI;
+  const isDigital = product.productType === "digital";
   const subtotal = product.bundles?.find((bundle) => bundle.quantity === quantity)?.price ?? product.price * quantity;
-  const freeQuantity = product.bogoEnabled ? quantity : 0; // Buy 1 Get 1: one free unit for every unit bought
-  const maxQuantity = Math.max(1, product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock);
+  const freeQuantity = isDigital ? 0 : (product.bogoEnabled ? quantity : 0); // Buy 1 Get 1: one free unit for every unit bought
+  const maxQuantity = isDigital ? 1 : Math.max(1, product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock);
   const offer = upiOffer(product);
   const upiDiscount = isUpi ? Math.round(subtotal * (offer.actual / 100)) : 0; // the percent the admin set for this product
   const total = subtotal - upiDiscount;
@@ -381,7 +385,7 @@ function PurchaseModal({
       pendingUpi.quantity === quantity &&
       pendingUpi.customerName === name.trim() &&
       pendingUpi.customerContact === contact.trim() &&
-      pendingUpi.address === address.trim()
+      (isDigital ? pendingUpi.customerEmail === email.trim() : pendingUpi.address === address.trim())
     ) {
       setUpiOpen(true);
       return;
@@ -399,7 +403,8 @@ function PurchaseModal({
           deliveryDate,
           customerName: name,
           customerContact: contact,
-          address,
+          customerEmail: isDigital ? email.trim() : undefined,
+          address: isDigital ? "" : address,
         } as OrderInput,
       },
       {
@@ -484,6 +489,23 @@ function PurchaseModal({
               <b>{money(confirmed.total)}</b>
             </div>
 
+            {isDigital && confirmed.paidAt && (
+              <div className="digital-confirmed">
+                <div><Download size={18} /><span><strong>Digital download ready</strong><small>Access is available from this device</small></span></div>
+                {product.digitalAssets?.map((asset, index) => (
+                  <button key={`${asset.key}-${index}`} type="button" className="secondary-button" onClick={async () => {
+                    try {
+                      const result = await customFetch<{ url: string }>(`/api/my/orders/${encodeURIComponent(confirmed.id)}/digital/${index}`, { headers: deviceHeaders() });
+                      window.location.href = result.url;
+                    } catch {
+                      setDownloadError("The download could not be opened. Open My Orders on the same device.");
+                    }
+                  }}>{asset.name || `Download ${index + 1}`} <Download size={15} /></button>
+                ))}
+              </div>
+            )}
+            {downloadError && <p className="form-error">{downloadError}</p>}
+
             {confirmedUpi && (
               <div className="success-offers">
                 <span className="success-offers-title">Offers you unlocked</span>
@@ -516,22 +538,30 @@ function PurchaseModal({
               </div>
               <strong>{money(subtotal)}</strong>
             </div>
-            <div className={`checkout-bogo ${product.bogoEnabled ? "on" : "off"}`}>
+            {!isDigital && <div className={`checkout-bogo ${product.bogoEnabled ? "on" : "off"}`}>
               <Gift size={15} />
               {product.bogoEnabled
                 ? <span><strong>Buy 1 Get 1 Free</strong> · you get {quantity + freeQuantity} units, {freeQuantity} free</span>
                 : <span>Buy 1 Get 1 Free is not available on this product</span>}
-            </div>
+            </div>}
+            {isDigital && <div className="checkout-digital-note"><Download size={15} /><span><strong>Instant digital delivery</strong> · secure download access opens after UPI payment.</span></div>}
             <form onSubmit={goToPayment}>
               <div className="field-grid">
                 <label>Full name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
                 <label>Phone number<input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={contact} onChange={(event) => setContact(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" /></label>
               </div>
+              {isDigital ? (
+                <label>Email for download access<input required type="email" value={email} onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@example.com" /></label>
+              ) : (
+              <>
               <div className="address-heading">
                 <span className="field-label">Delivery address</span>
                 <span className="address-hint">Enter your full delivery address.</span>
               </div>
               <label className="address-input"><textarea required value={address} onChange={(event) => setAddress(event.target.value)} placeholder="House / flat, street, area, city, state, PIN code" rows={3} /></label>
+              </>
+              )}
+              {!isDigital && (
               <div className="checkout-row">
                 <div>
                   <span className="field-label">Quantity</span>
@@ -539,6 +569,7 @@ function PurchaseModal({
                 </div>
                 <div className="delivery-preview"><span className="field-label">Estimated delivery</span><strong>{formatDate(getDeliveryDate(product.codEnabled === false ? 5 : 10))}</strong>{product.codEnabled !== false && product.upiEnabled !== false && <span>Pay by UPI to get it by {formatDate(getDeliveryDate(5))}</span>}</div>
               </div>
+              )}
               <div className="order-total"><span>Subtotal{freeQuantity > 0 ? ` · ${quantity + freeQuantity} units` : ""}</span><strong>{money(subtotal)}</strong></div>
               <button className="primary-button wide">Continue to payment <ArrowRight size={17} /></button>
             </form>
@@ -555,7 +586,7 @@ function PurchaseModal({
 
             <span className="field-label pay-label">Payment method</span>
             <div className="payment-options">
-              {product.codEnabled !== false && <button type="button" className={`payment-option ${payment === OrderInputPaymentMethod.COD ? "selected" : ""} ${justSelected === OrderInputPaymentMethod.COD ? "just-selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.COD)}>
+              {!isDigital && product.codEnabled !== false && <button type="button" className={`payment-option ${payment === OrderInputPaymentMethod.COD ? "selected" : ""} ${justSelected === OrderInputPaymentMethod.COD ? "just-selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.COD)}>
                 <span className="payment-icon"><Package size={17} /></span><span><strong>Cash on delivery</strong><small>Pay when your order arrives</small></span>{payment === OrderInputPaymentMethod.COD && <Check size={17} className="payment-check" />}
               </button>}
               {product.upiEnabled !== false && <div className={`upi-card-wrap ${payment === OrderInputPaymentMethod.UPI ? "is-unlocked" : "is-locked"} ${unlocking ? "unlocking" : ""}`}>
@@ -630,7 +661,7 @@ function PurchaseModal({
         onPaid={(paidAt) => {
           clearPendingUpi();
           setUpiOpen(false);
-          setConfirmed({ ...pendingUpi, status: "Confirmed", paidAt });
+          setConfirmed({ ...pendingUpi, status: isDigital ? "Delivered" : "Confirmed", paidAt });
           notifyOrdersChanged();
         }}
       />
@@ -684,7 +715,8 @@ function ProductPage() {
 
   const discountPercent = Math.round((1 - product.price / product.compareAtPrice) * 100);
   // With Buy 1 Get 1 every order needs two units, so a single unit left can't be sold.
-  const soldOut = product.stock < (product.bogoEnabled ? 2 : 1);
+  const isDigitalProduct = product.productType === "digital";
+  const soldOut = isDigitalProduct ? false : product.stock < (product.bogoEnabled ? 2 : 1);
   const openCheckout = () => {
     if ((product.colors?.length && !selectedColor) || (product.sizes?.length && !selectedSize)) {
       setVariantError("Choose your options before continuing.");
@@ -700,8 +732,8 @@ function ProductPage() {
   return (
     <div className="storefront sf">
       <div className="sf-topline">
-        <span><Truck size={14} /> Free delivery on every order</span>
-        <span><RotateCcw size={14} /> 7-day returns</span>
+        <span>{isDigitalProduct ? <><Download size={14} /> Instant digital delivery</> : <><Truck size={14} /> Free delivery on every order</>}</span>
+        {!isDigitalProduct && <span><RotateCcw size={14} /> 7-day returns</span>}
         {upiOffer(product).active && <span><Percent size={14} /> {upiOffer(product).extra} when you pay with UPI</span>}
       </div>
       <AppHeader />
@@ -734,19 +766,20 @@ function ProductPage() {
               {variantError && <p role="alert">{variantError}</p>}
             </div>}
 
-            {product.bundles?.length > 0 ? <div className="sf-bundle-list" aria-label="Choose a bundle">
+            {!isDigitalProduct && (product.bundles?.length > 0 ? <div className="sf-bundle-list" aria-label="Choose a bundle">
               {!product.bundles.some((bundle) => bundle.quantity === 1) && <button type="button" className={selectedQuantity === 1 ? "selected" : ""} onClick={() => setSelectedQuantity(1)}><span className="sf-bundle-radio" /><span className="sf-bundle-info"><strong>Single item</strong><small>1 item · regular price</small></span><b>{displayMoney(product.price)}</b></button>}
               {product.bundles.map((bundle, index) => <button key={`${bundle.quantity}-${index}`} type="button" className={selectedQuantity === bundle.quantity ? "selected" : ""} disabled={bundle.quantity > (product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock)} onClick={() => setSelectedQuantity(bundle.quantity)}>
                 <span className="sf-bundle-radio" /><span className="sf-bundle-info"><strong>{bundle.label || `${bundle.quantity} pieces`}{bundle.badge && <small>{bundle.badge}</small>}</strong><small>{bundle.quantity} item{bundle.quantity === 1 ? "" : "s"} · save {Math.max(0, Math.round((1 - bundle.price / (product.price * bundle.quantity)) * 100))}%</small></span><b>{displayMoney(bundle.price)}</b>
               </button>)}
-            </div> : <div className="sf-quantity"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setSelectedQuantity((quantity) => Math.max(1, quantity - 1))}>−</button><strong>{selectedQuantity}</strong><button type="button" aria-label="Increase quantity" onClick={() => setSelectedQuantity((quantity) => Math.min(product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock, quantity + 1))}>+</button></div><b>{displayMoney(product.price * selectedQuantity)}</b></div>}
+            </div> : <div className="sf-quantity"><span>Quantity</span><div><button type="button" aria-label="Decrease quantity" onClick={() => setSelectedQuantity((quantity) => Math.max(1, quantity - 1))}>−</button><strong>{selectedQuantity}</strong><button type="button" aria-label="Increase quantity" onClick={() => setSelectedQuantity((quantity) => Math.min(product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock, quantity + 1))}>+</button></div><b>{displayMoney(product.price * selectedQuantity)}</b></div>)}
 
             <div className="sf-offers">
               <h2>Offers</h2>
               <ul>
-                {product.bogoEnabled && <li><Gift size={16} /><span><strong>Buy 1, get 1 free</strong> on this product</span></li>}
+                {isDigitalProduct && <li><Download size={16} /><span><strong>Instant download</strong> after payment</span></li>}
+                {!isDigitalProduct && product.bogoEnabled && <li><Gift size={16} /><span><strong>Buy 1, get 1 free</strong> on this product</span></li>}
                 {upiOffer(product).active && <li><Percent size={16} /><span><strong>{upiOffer(product).extra}</strong> when you pay with UPI</span></li>}
-                <li><Truck size={16} /><span><strong>Free delivery</strong> on every order</span></li>
+                {!isDigitalProduct && <li><Truck size={16} /><span><strong>Free delivery</strong> on every order</span></li>}
               </ul>
             </div>
 
@@ -754,7 +787,9 @@ function ProductPage() {
               {product.highlights.map((highlight) => <li key={highlight}><Check size={16} />{highlight}</li>)}
             </ul>
 
-            <div className="sf-ship">
+            {isDigitalProduct ? (
+              <div className="sf-ship digital"><Download size={18} /><div><strong>Available immediately after payment</strong><span>Secure download link in My orders and email</span></div></div>
+            ) : (<div className="sf-ship">
               <Truck size={18} />
               <div>
                 {modes.both ? (
@@ -765,11 +800,11 @@ function ProductPage() {
                   <><strong>Delivery by {codArrival}</strong><span>Cash on delivery</span></>
                 )}
               </div>
-            </div>
+            </div>)}
 
-            <p className={`sf-stock ${product.stock <= 10 ? "low" : ""}`}>
+            {!isDigitalProduct && <p className={`sf-stock ${product.stock <= 10 ? "low" : ""}`}>
               {soldOut ? "Out of stock" : product.stock <= 10 ? `Only ${product.stock} left in stock` : "In stock"}
-            </p>
+            </p>}
 
             {product.bogoEnabled && !soldOut && <BogoBadge className="sf-bogo-strip" />}
             <div className="sf-cta-wrap" ref={buyButtonRef}>

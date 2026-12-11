@@ -7,11 +7,18 @@
  */
 import type { Bundle } from './bundle';
 
+export interface DigitalAssetUpdate {
+  name: string;
+  key: string;
+  instructions?: string;
+}
+
 export interface ProductUpdate {
   /** @minLength 1 */
   name?: string;
   /** @minLength 1 */
   category?: string;
+  productType?: 'physical' | 'digital';
   /** @minLength 1 */
   description?: string;
   /** @minimum 0 */
@@ -39,4 +46,6 @@ export interface ProductUpdate {
   colors?: string[];
   colorImages?: string[];
   sizes?: string[];
+  digitalAssets?: DigitalAssetUpdate[];
+  digitalDownloadLimit?: number;
 }

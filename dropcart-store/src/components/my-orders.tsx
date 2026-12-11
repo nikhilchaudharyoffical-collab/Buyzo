@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Camera, Check, PackageCheck, Star, X } from "lucide-react";
+import { Camera, Check, Download, PackageCheck, Star, X } from "lucide-react";
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { deviceHeaders, notifyOrdersChanged, ORDERS_CHANGED } from "@/lib/device";
 import { notifyReviewsChanged, resizeAvatar } from "@/lib/reviews";
 
-type MyOrder = Order & { canCancel: boolean; canReturn: boolean; returnWindowDays: number; canReview?: boolean; reviewed?: boolean };
+type MyOrder = Order & { canCancel: boolean; canReturn: boolean; returnWindowDays: number; canReview?: boolean; reviewed?: boolean; isDigital?: boolean; digitalAssets?: { name: string; instructions?: string }[]; digitalDownloadLimit?: number; digitalDownloadCount?: number };
 
 const money = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
 const day = (value: string | Date) => new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", year: "numeric" }).format(new Date(value));
@@ -23,6 +23,7 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
   const [upiId, setUpiId] = useState("");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [downloadBusy, setDownloadBusy] = useState(false);
 
   const act = async (path: "cancel" | "return" | "review", body?: unknown) => {
     setBusy(true);
@@ -71,6 +72,36 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
         {(order.color || order.size) && <> · {[order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ")}</>}
         {!cancelled && order.status !== "Delivered" && <> · Delivery by {day(order.deliveryDate)}</>}
       </p>
+
+      {order.isDigital && (
+        <div className="myo-digital">
+          <div><strong>Digital download</strong><small>{order.paidAt ? "Payment confirmed" : "Available after UPI payment is confirmed"}</small></div>
+          {(order.digitalAssets ?? []).map((asset, index) => (
+            <button
+              key={`${asset.name}-${index}`}
+              type="button"
+              className="secondary-button"
+              disabled={!order.paidAt || downloadBusy}
+              onClick={async () => {
+                setDownloadBusy(true);
+                setMessage("");
+                try {
+                  const result = await customFetch<{ url: string }>(`/api/my/orders/${encodeURIComponent(order.id)}/digital/${index}`, { headers: deviceHeaders() });
+                  window.location.href = result.url;
+                } catch (error) {
+                  setMessage(errorText(error));
+                } finally {
+                  setDownloadBusy(false);
+                }
+              }}
+            >
+              <span><strong>{asset.name}</strong>{asset.instructions && <small>{asset.instructions}</small>}</span>
+              <Download size={16} />
+            </button>
+          ))}
+          {!!order.digitalDownloadLimit && <small className="myo-hint">{order.digitalDownloadCount ?? 0} of {order.digitalDownloadLimit} downloads used</small>}
+        </div>
+      )}
 
       {order.refundStatus === "pending" && <p className="myo-note">Your refund of {money(order.total)} is being processed.</p>}
       {order.refundStatus === "done" && <p className="myo-note good">Refund of {money(order.total)} has been sent.</p>}

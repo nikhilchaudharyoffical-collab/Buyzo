@@ -23,6 +23,18 @@ services:
         sync: false
       - key: NOTIFY_SECRET
         sync: false
+      - key: R2_ACCOUNT_ID
+        sync: false
+      - key: R2_BUCKET
+        sync: false
+      - key: R2_ACCESS_KEY_ID
+        sync: false
+      - key: R2_SECRET_ACCESS_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: RESEND_FROM
+        sync: false
       # Instagram automation (ig-bot service, see ig-bot/README.md). IG_BOT_URL is optional: the bot registers its own address.
       - key: IG_BOT_URL
         sync: false

@@ -14,6 +14,12 @@ export const BundleSchema = zod.object({
   "badge": zod.string().max(24).optional()
 })
 
+export const DigitalAssetSchema = zod.object({
+  "name": zod.string().min(1).max(120),
+  "key": zod.string().min(1).max(500),
+  "instructions": zod.string().max(300).optional()
+})
+
 
 /**
  * Returns server health status
@@ -31,6 +37,7 @@ export const ListProductsResponseItem = zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "category": zod.string(),
+  "productType": zod.enum(['physical', 'digital']),
   "description": zod.string(),
   "price": zod.number(),
   "compareAtPrice": zod.number(),
@@ -48,7 +55,9 @@ export const ListProductsResponseItem = zod.object({
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
   "colorImages": zod.array(zod.string().url()),
-  "sizes": zod.array(zod.string().max(40))
+  "sizes": zod.array(zod.string().max(40)),
+  "digitalAssets": zod.array(DigitalAssetSchema),
+  "digitalDownloadLimit": zod.number().int()
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
 
@@ -75,6 +84,7 @@ export const createProductBodyStockMin = 0;
 export const CreateProductBody = zod.object({
   "name": zod.string().min(1),
   "category": zod.string().min(1),
+  "productType": zod.enum(['physical', 'digital']).optional(),
   "description": zod.string().min(1),
   "price": zod.number().min(createProductBodyPriceMin),
   "compareAtPrice": zod.number().min(createProductBodyCompareAtPriceMin),
@@ -92,13 +102,16 @@ export const CreateProductBody = zod.object({
   "bundles": zod.array(BundleSchema).max(6).optional(),
   "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
   "colorImages": zod.array(zod.string().url()).max(30).optional(),
-  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
+  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "digitalAssets": zod.array(DigitalAssetSchema).max(20).optional(),
+  "digitalDownloadLimit": zod.number().int().min(0).max(1000).optional()
 })
 
 export const CreateProductResponse = zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "category": zod.string(),
+  "productType": zod.enum(['physical', 'digital']),
   "description": zod.string(),
   "price": zod.number(),
   "compareAtPrice": zod.number(),
@@ -116,7 +129,9 @@ export const CreateProductResponse = zod.object({
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
   "colorImages": zod.array(zod.string().url()),
-  "sizes": zod.array(zod.string().max(40))
+  "sizes": zod.array(zod.string().max(40)),
+  "digitalAssets": zod.array(DigitalAssetSchema),
+  "digitalDownloadLimit": zod.number().int()
 })
 
 
@@ -146,6 +161,7 @@ export const updateProductBodyStockMin = 0;
 export const UpdateProductBody = zod.object({
   "name": zod.string().min(1).optional(),
   "category": zod.string().min(1).optional(),
+  "productType": zod.enum(['physical', 'digital']).optional(),
   "description": zod.string().min(1).optional(),
   "price": zod.number().min(updateProductBodyPriceMin).optional(),
   "compareAtPrice": zod.number().min(updateProductBodyCompareAtPriceMin).optional(),
@@ -170,6 +186,7 @@ export const UpdateProductResponse = zod.object({
   "id": zod.string(),
   "name": zod.string(),
   "category": zod.string(),
+  "productType": zod.enum(['physical', 'digital']),
   "description": zod.string(),
   "price": zod.number(),
   "compareAtPrice": zod.number(),
@@ -187,7 +204,9 @@ export const UpdateProductResponse = zod.object({
   "bundles": zod.array(BundleSchema),
   "colors": zod.array(zod.string().max(40)),
   "colorImages": zod.array(zod.string().url()),
-  "sizes": zod.array(zod.string().max(40))
+  "sizes": zod.array(zod.string().max(40)),
+  "digitalAssets": zod.array(DigitalAssetSchema),
+  "digitalDownloadLimit": zod.number().int()
 })
 
 
@@ -219,6 +238,7 @@ export const ListOrdersResponseItem = zod.object({
   "createdAt": zod.coerce.date(),
   "customerName": zod.string(),
   "customerContact": zod.string(),
+  "customerEmail": zod.string().nullish(),
   "address": zod.string(),
   "transactionId": zod.string().nullish(),
   "paidAt": zod.coerce.date().nullish(),
@@ -256,7 +276,8 @@ export const CreateOrderBody = zod.object({
   "deliveryDate": zod.coerce.date(),
   "customerName": zod.string().min(1),
   "customerContact": zod.string().min(createOrderBodyCustomerContactMin),
-  "address": zod.string().min(createOrderBodyAddressMin)
+  "customerEmail": zod.string().email().optional(),
+  "address": zod.string().min(createOrderBodyAddressMin).optional()
 })
 
 export const CreateOrderResponse = zod.object({

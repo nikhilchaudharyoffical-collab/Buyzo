@@ -1,8 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
-import { db, listenerHeartbeatsTable, ordersTable, paymentEventsTable } from "@workspace/db";
+import { db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable } from "@workspace/db";
 import { rateLimit } from "../lib/rateLimit";
+import { r2Presign } from "../lib/r2";
+import { sendDigitalDeliveryEmail } from "../lib/resend";
 
 const router: IRouter = Router();
 
@@ -17,12 +19,34 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** Marks a UPI order as paid exactly once. Returns false if it was already paid / not payable. */
 export const markOrderPaid = async (tx: Tx, orderId: string): Promise<boolean> => {
+  const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.id, orderId));
+  const [product] = order ? await tx.select().from(productsTable).where(eq(productsTable.id, order.productId)) : [undefined];
+  const isDigital = product?.productType === "digital";
   const updated = await tx
     .update(ordersTable)
-    .set({ paidAt: new Date(), status: "Confirmed" })
+    .set({ paidAt: new Date(), status: isDigital ? "Delivered" : "Confirmed", ...(isDigital ? { deliveredAt: new Date() } : {}) })
     .where(and(eq(ordersTable.id, orderId), eq(ordersTable.status, "Processing"), sql`${ordersTable.paidAt} IS NULL`))
     .returning({ id: ordersTable.id });
   return updated.length === 1;
+};
+
+export const fulfillDigitalOrder = async (orderId: string) => {
+  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId));
+  if (!order?.paidAt || !order.customerEmail) return false;
+  const [product] = await db.select().from(productsTable).where(eq(productsTable.id, order.productId));
+  if (!product || product.productType !== "digital" || !product.digitalAssets?.length) return false;
+  try {
+    const downloadUrl = r2Presign("GET", product.digitalAssets[0].key, 3600);
+    return await sendDigitalDeliveryEmail({
+      to: order.customerEmail,
+      customerName: order.customerName,
+      productName: product.name,
+      orderId: order.id,
+      downloadUrl,
+    });
+  } catch {
+    return false;
+  }
 };
 
 const hmacHex = (secret: string, payload: string) => createHmac("sha256", secret).update(payload).digest("hex");
@@ -132,6 +156,7 @@ router.post("/payments/notify", rateLimit("pay-notify", 240, 60_000), async (req
     return { matched: true as const, orderId: order.id };
   });
 
+  if (result.matched) await fulfillDigitalOrder(result.orderId);
   res.json({ ok: true, ...result });
 });
 

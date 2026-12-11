@@ -16,10 +16,17 @@ export interface Bundle {
   badge?: string;
 }
 
+export interface DigitalAsset {
+  name: string;
+  key: string;
+  instructions?: string;
+}
+
 export interface Product {
   id: string;
   name: string;
   category: string;
+  productType: 'physical' | 'digital';
   description: string;
   price: number;
   compareAtPrice: number;
@@ -38,6 +45,8 @@ export interface Product {
   colors: string[];
   colorImages: string[];
   sizes: string[];
+  digitalAssets: DigitalAsset[];
+  digitalDownloadLimit: number;
 }
 
 export interface ProductInput {
@@ -45,6 +54,7 @@ export interface ProductInput {
   name: string;
   /** @minLength 1 */
   category: string;
+  productType?: 'physical' | 'digital';
   /** @minLength 1 */
   description: string;
   /** @minimum 0 */
@@ -72,6 +82,8 @@ export interface ProductInput {
   colors?: string[];
   colorImages?: string[];
   sizes?: string[];
+  digitalAssets?: DigitalAsset[];
+  digitalDownloadLimit?: number;
 }
 
 export interface ProductUpdate {
@@ -79,6 +91,7 @@ export interface ProductUpdate {
   name?: string;
   /** @minLength 1 */
   category?: string;
+  productType?: 'physical' | 'digital';
   /** @minLength 1 */
   description?: string;
   /** @minimum 0 */
@@ -106,6 +119,8 @@ export interface ProductUpdate {
   colors?: string[];
   colorImages?: string[];
   sizes?: string[];
+  digitalAssets?: DigitalAsset[];
+  digitalDownloadLimit?: number;
 }
 
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];
@@ -142,6 +157,7 @@ export interface Order {
   createdAt: string;
   customerName: string;
   customerContact: string;
+  customerEmail?: string | null;
   address: string;
   /** UPI orders only: the payment reference that goes in the UPI note. */
   transactionId?: string | null;
@@ -178,8 +194,9 @@ export interface OrderInput {
   customerName: string;
   /** @minLength 3 */
   customerContact: string;
+  customerEmail?: string;
   /** @minLength 5 */
-  address: string;
+  address?: string;
 }
 
 export type OrderUpdateStatus = typeof OrderUpdateStatus[keyof typeof OrderUpdateStatus];

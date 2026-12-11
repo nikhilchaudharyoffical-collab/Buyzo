@@ -136,6 +136,7 @@ const initialProduct: Product = {
   id: "pulsewatch-pro",
   name: "PulseWatch Pro",
   category: "Wearables",
+  productType: "physical",
   description:
     "A focused everyday smartwatch with a bright AMOLED display, accurate health tracking, and enough battery for the week ahead.",
   price: 1299,
@@ -154,6 +155,8 @@ const initialProduct: Product = {
   colors: [],
   colorImages: [],
   sizes: [],
+  digitalAssets: [],
+  digitalDownloadLimit: 0,
   highlights: [
     "AMOLED edge-to-edge display",
     "7-day battery with fast magnetic charging",
@@ -169,6 +172,7 @@ const toProduct = (row: ProductRow): Product => ({
   id: row.id,
   name: row.name,
   category: row.category,
+  productType: (row.productType === "digital" ? "digital" : "physical") as Product["productType"],
   description: row.description,
   price: row.price,
   compareAtPrice: row.compareAtPrice,
@@ -187,6 +191,8 @@ const toProduct = (row: ProductRow): Product => ({
   colors: row.colors ?? [],
   colorImages: row.colorImages ?? [],
   sizes: row.sizes ?? [],
+  digitalAssets: row.digitalAssets ?? [],
+  digitalDownloadLimit: row.digitalDownloadLimit ?? 0,
 });
 
 export const toOrder = (row: OrderRow): Order => ({
@@ -204,6 +210,7 @@ export const toOrder = (row: OrderRow): Order => ({
   createdAt: row.createdAt,
   customerName: row.customerName,
   customerContact: row.customerContact,
+  customerEmail: row.customerEmail ?? null,
   address: row.address,
   transactionId: row.transactionId ?? null,
   paidAt: row.paidAt ?? null,
@@ -242,6 +249,13 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS refund_upi text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS return_requested_at timestamptz`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS free_quantity integer NOT NULL DEFAULT 0`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS customer_email text`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS digital_access_token text`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS digital_download_count integer NOT NULL DEFAULT 0`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS digital_download_limit integer`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical'`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS digital_assets jsonb NOT NULL DEFAULT '[]'::jsonb`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS digital_download_limit integer NOT NULL DEFAULT 0`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bogo_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS upi_discount_percent real NOT NULL DEFAULT 1.5`);
@@ -465,6 +479,14 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
         .where(eq(productsTable.id, input.productId))
         .for("update");
       if (!product) throw new OrderError(404, "This product is no longer available");
+      const isDigital = product.productType === "digital";
+      if (isDigital) {
+        if (!product.digitalAssets?.length) throw new OrderError(409, "This digital product has no downloadable files configured");
+        if ((input.paymentMethod as string) !== "UPI") throw new OrderError(409, "Digital products require UPI payment");
+        if (!input.customerEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(input.customerEmail)) {
+          throw new OrderError(400, "Enter a valid email address for digital delivery");
+        }
+      }
       const wantsUpi = (input.paymentMethod as string) === "UPI";
       if (wantsUpi && !product.upiEnabled) throw new OrderError(409, "UPI payment isn't available for this product. Please choose another payment method.");
       if (!wantsUpi && !product.codEnabled) throw new OrderError(409, "Cash on delivery isn't available for this product. Please pay by UPI.");
@@ -474,10 +496,10 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
       if (product.sizes.length ? !input.size || !product.sizes.includes(input.size) : input.size) {
         throw new OrderError(400, "Choose a valid size for this product");
       }
-      // Buy 1 get 1 free: every unit bought brings one free unit, so both come out of stock.
-      const freeQuantity = product.bogoEnabled ? input.quantity : 0;
+      // Physical stock uses the existing BOGO rules. Digital licenses do not consume inventory or ship.
+      const freeQuantity = isDigital ? 0 : (product.bogoEnabled ? input.quantity : 0);
       const units = input.quantity + freeQuantity;
-      if (product.stock < units) {
+      if (!isDigital && product.stock < units) {
         throw new OrderError(409, product.stock >= input.quantity && freeQuantity
           ? `Only ${product.stock} unit(s) left, which isn't enough for ${input.quantity} with the free ones. Please order ${Math.floor(product.stock / 2)} or fewer.`
           : product.stock > 0 ? `Only ${product.stock} unit(s) left in stock` : "This product is out of stock");
@@ -514,10 +536,12 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
         total = payablePaise / 100;
       }
 
-      await tx
-        .update(productsTable)
-        .set({ stock: sql`${productsTable.stock} - ${units}` })
-        .where(eq(productsTable.id, product.id));
+      if (!isDigital) {
+        await tx
+          .update(productsTable)
+          .set({ stock: sql`${productsTable.stock} - ${units}` })
+          .where(eq(productsTable.id, product.id));
+      }
 
       const [createdOrder] = await tx
         .insert(ordersTable)
@@ -525,6 +549,11 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
           id: `BD-${Date.now()}-${randomUUID().slice(0, 8)}`,
           ...input,
           productName: product.name,
+          address: isDigital ? "Digital delivery" : (input.address ?? ""),
+          customerEmail: isDigital ? input.customerEmail?.trim().toLowerCase() : null,
+          digitalAccessToken: isDigital ? randomBytes(32).toString("hex") : null,
+          digitalDownloadCount: 0,
+          digitalDownloadLimit: isDigital ? (product.digitalDownloadLimit ?? 0) : null,
           freeQuantity,
           total,
           deliveryDate: new Date(now.getTime() + (isUpi ? 5 : 10) * DAY_MS),

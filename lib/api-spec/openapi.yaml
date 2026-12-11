@@ -195,10 +195,18 @@ components:
         price: { type: number, minimum: 0 }
         label: { type: string, maxLength: 40 }
         badge: { type: string, maxLength: 24 }
+    DigitalAsset:
+      type: object
+      required: [name, key]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 120 }
+        key: { type: string, minLength: 1, maxLength: 500 }
+        instructions: { type: string, maxLength: 300 }
     Product:
       type: object
-      required: [id, name, category, description, price, compareAtPrice, rating, reviewCount, stock, images, highlights, bogoEnabled, reviewsEnabled, bundles, colors, colorImages, sizes, upiDiscountPercent, upiDiscountUpTo, codEnabled, upiEnabled]
+      required: [id, name, category, productType, description, price, compareAtPrice, rating, reviewCount, stock, images, highlights, bogoEnabled, reviewsEnabled, bundles, colors, colorImages, sizes, upiDiscountPercent, upiDiscountUpTo, codEnabled, upiEnabled, digitalAssets, digitalDownloadLimit]
       properties:
+        productType: { type: string, enum: [physical, digital] }
         bogoEnabled: { type: boolean }
         reviewsEnabled: { type: boolean }
         upiDiscountPercent: { type: number }
@@ -224,10 +232,15 @@ components:
         highlights:
           type: array
           items: { type: string }
+        digitalAssets:
+          type: array
+          items: { $ref: '#/components/schemas/DigitalAsset' }
+        digitalDownloadLimit: { type: integer, minimum: 0, maximum: 1000 }
     ProductInput:
       type: object
       required: [name, category, description, price, compareAtPrice, rating, reviewCount, stock, images, highlights]
       properties:
+        productType: { type: string, enum: [physical, digital] }
         bogoEnabled: { type: boolean }
         reviewsEnabled: { type: boolean }
         upiDiscountPercent: { type: number }
@@ -252,9 +265,15 @@ components:
         highlights:
           type: array
           items: { type: string }
+        digitalAssets:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/DigitalAsset' }
+        digitalDownloadLimit: { type: integer, minimum: 0, maximum: 1000 }
     ProductUpdate:
       type: object
       properties:
+        productType: { type: string, enum: [physical, digital] }
         bogoEnabled: { type: boolean }
         reviewsEnabled: { type: boolean }
         upiDiscountPercent: { type: number }
@@ -279,6 +298,11 @@ components:
         highlights:
           type: array
           items: { type: string }
+        digitalAssets:
+          type: array
+          maxItems: 20
+          items: { $ref: '#/components/schemas/DigitalAsset' }
+        digitalDownloadLimit: { type: integer, minimum: 0, maximum: 1000 }
     Order:
       type: object
       required: [id, productId, productName, quantity, total, paymentMethod, status, deliveryDate, createdAt, customerName, customerContact, address, color, size]
@@ -297,6 +321,7 @@ components:
         createdAt: { type: string, format: date-time }
         customerName: { type: string }
         customerContact: { type: string }
+        customerEmail: { type: string, nullable: true }
         address: { type: string }
         transactionId: { type: string, nullable: true }
         paidAt: { type: string, format: date-time, nullable: true }
@@ -308,7 +333,7 @@ components:
         deliveredAt: { type: string, format: date-time, nullable: true }
     OrderInput:
       type: object
-      required: [productId, productName, quantity, total, paymentMethod, deliveryDate, customerName, customerContact, address]
+      required: [productId, productName, quantity, total, paymentMethod, deliveryDate, customerName, customerContact]
       properties:
         productId: { type: string }
         productName: { type: string }
@@ -318,6 +343,7 @@ components:
         deliveryDate: { type: string, format: date }
         customerName: { type: string, minLength: 1 }
         customerContact: { type: string, minLength: 3 }
+        customerEmail: { type: string, format: email }
         address: { type: string, minLength: 5 }
         color: { type: string, maxLength: 40 }
         size: { type: string, maxLength: 40 }

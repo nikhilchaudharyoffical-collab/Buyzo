@@ -1230,6 +1230,20 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 
 /* Premium checkout, UPI and confirmation surfaces */
 .invoice-variant { display: block; color: #6d635c; margin-top: 3px; }
+.checkout-digital-note { display: flex; align-items: flex-start; gap: 8px; margin: -10px 0 18px; padding: 11px 12px; border: 1px solid #cde8d7; border-radius: 14px; background: #eff9f4; color: #137a52; font-size: 12px; line-height: 1.45; }
+.checkout-digital-note svg { flex: none; margin-top: 1px; }
+.sf-ship.digital { border-color: #cde8d7; background: #eff9f4; color: #137a52; }
+.digital-confirmed { display: grid; gap: 9px; margin: 0 0 14px; padding: 13px; border: 1px solid #cde8d7; border-radius: 16px; background: #eff9f4; }
+.digital-confirmed > div { display: flex; align-items: center; gap: 9px; color: #137a52; }
+.digital-confirmed > div span { display: grid; gap: 2px; }
+.digital-confirmed > div small { color: #6d635c; }
+.digital-confirmed button { display: inline-flex; align-items: center; justify-content: space-between; width: 100%; }
+.myo-digital { display: grid; gap: 8px; margin: 12px 0; padding: 12px; border: 1px solid #cde8d7; border-radius: 14px; background: #eff9f4; }
+.myo-digital > div { display: grid; gap: 2px; color: #137a52; }
+.myo-digital > div small { color: #6d635c; }
+.myo-digital button { width: 100%; display: flex; align-items: center; justify-content: space-between; text-align: left; }
+.myo-digital button span { display: grid; gap: 2px; }
+.myo-digital button small { color: #6d635c; }
 .upi-layer { background: rgba(23,18,15,.48); backdrop-filter: blur(10px); }
 .upi-card {
   width: min(100%, 460px);

@@ -1,10 +1,12 @@
 import { Router, type IRouter } from "express";
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
 import { analyticsDailyTable, db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable, reviewsTable } from "@workspace/db";
-import { markOrderPaid } from "./payments";
+import { fulfillDigitalOrder, markOrderPaid } from "./payments";
 import { getCurrencyRates, reviewsSwitchOn, setCurrencyRates, setReviewsSwitch } from "../lib/settings";
 import { requireAdminAuth } from "./store";
 import { DAY_MS, istDay, istHour, istLabel, istWeekday } from "../lib/time";
+import { randomUUID } from "node:crypto";
+import { r2Presign } from "../lib/r2";
 
 const router: IRouter = Router();
 router.use(requireAdminAuth);
@@ -24,6 +26,27 @@ router.get("/listener", async (_req, res) => {
 // ================= Store switches =================
 router.get("/settings", async (_req, res) => {
   res.json({ reviewsEnabled: await reviewsSwitchOn(), currencyRates: await getCurrencyRates() });
+});
+
+router.post("/digital-upload", async (req, res) => {
+  const filename = typeof req.body?.filename === "string" ? req.body.filename.trim() : "";
+  const contentType = typeof req.body?.contentType === "string" ? req.body.contentType.trim() : "";
+  if (!filename || !contentType) {
+    res.status(400).json({ error: "Provide a filename and content type" });
+    return;
+  }
+  if (!/^(application\/pdf|application\/zip|application\/x-zip-compressed|image\/|text\/|video\/|audio\/)/.test(contentType)) {
+    res.status(400).json({ error: "Unsupported digital file type" });
+    return;
+  }
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 120);
+  const key = `digital/${randomUUID()}-${safeName}`;
+  try {
+    const uploadUrl = r2Presign("PUT", key, 900, contentType);
+    res.json({ key, uploadUrl, filename: safeName, contentType });
+  } catch (error) {
+    res.status(503).json({ error: error instanceof Error ? error.message : "Cloudflare R2 is not configured" });
+  }
 });
 
 router.put("/currency-rates", async (req, res) => {
@@ -138,6 +161,7 @@ router.post("/payments/:id/assign", async (req, res) => {
     res.status(outcome.status).json({ error: outcome.error });
     return;
   }
+  await fulfillDigitalOrder(orderId);
   res.json({ ok: true });
 });
 

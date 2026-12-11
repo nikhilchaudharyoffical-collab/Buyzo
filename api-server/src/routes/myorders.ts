@@ -5,6 +5,7 @@ import { db, ordersTable, productsTable, reviewsTable } from "@workspace/db";
 import { rateLimit } from "../lib/rateLimit";
 import { DAY_MS } from "../lib/time";
 import { deviceHashFrom, toOrder } from "./store";
+import { r2Presign } from "../lib/r2";
 
 // "My orders": the customer's browser holds a secret id, the server keeps only its hash on each order.
 // No login, no order ID to remember. Phone-OTP recovery can be added later on top of this.
@@ -15,12 +16,12 @@ const CANCELLABLE = ["Processing", "Confirmed"];
 
 type OrderRow = typeof ordersTable.$inferSelect;
 
-const view = (row: OrderRow, reviewed = false, reviewsOpen = false) => {
+const view = (row: OrderRow, reviewed = false, reviewsOpen = false, digital?: { assets: { name: string; instructions?: string }[]; downloadLimit: number; downloadCount: number }) => {
   const base = row.deliveredAt ?? row.deliveryDate;
   const canCancel = CANCELLABLE.includes(row.status);
   const canReturn =
-    row.status === "Delivered" && !row.returnStatus && Date.now() - new Date(base).getTime() <= RETURN_WINDOW_DAYS * DAY_MS;
-  return { ...toOrder(row), canCancel, canReturn, returnWindowDays: RETURN_WINDOW_DAYS, canReview: row.status === "Delivered" && !reviewed && reviewsOpen, reviewed };
+    !digital && row.status === "Delivered" && !row.returnStatus && Date.now() - new Date(base).getTime() <= RETURN_WINDOW_DAYS * DAY_MS;
+  return { ...toOrder(row), canCancel, canReturn, returnWindowDays: RETURN_WINDOW_DAYS, canReview: row.status === "Delivered" && !reviewed && reviewsOpen, reviewed, ...(digital ? { isDigital: true, digitalAssets: digital.assets, digitalDownloadLimit: digital.downloadLimit, digitalDownloadCount: digital.downloadCount } : {}) };
 };
 
 router.get("/my/orders", rateLimit("my-orders", 120, 60_000), async (req, res) => {
@@ -34,7 +35,53 @@ router.get("/my/orders", rateLimit("my-orders", 120, 60_000), async (req, res) =
     ? new Set((await db.select({ orderId: reviewsTable.orderId }).from(reviewsTable).where(inArray(reviewsTable.orderId, rows.map((row) => row.id)))).map((row) => row.orderId))
     : new Set<string>();
   const open = await productsAcceptingReviews([...new Set(rows.map((row) => row.productId))]);
-  res.json(rows.map((row) => view(row, reviewed.has(row.id), open.has(row.productId))));
+  const digitalProducts = await db.select().from(productsTable).where(inArray(productsTable.id, [...new Set(rows.map((row) => row.productId))]));
+  const digitalMap = new Map(digitalProducts.filter((product) => product.productType === "digital").map((product) => [product.id, product]));
+  res.json(rows.map((row) => {
+    const product = digitalMap.get(row.productId);
+    return view(row, reviewed.has(row.id), open.has(row.productId), product ? {
+      assets: (product.digitalAssets ?? []).map((asset) => ({ name: asset.name, instructions: asset.instructions })),
+      downloadLimit: row.digitalDownloadLimit ?? product.digitalDownloadLimit ?? 0,
+      downloadCount: row.digitalDownloadCount ?? 0,
+    } : undefined);
+  }));
+});
+
+router.get("/my/orders/:orderId/digital/:assetIndex", rateLimit("digital-download", 30, 60_000), async (req, res) => {
+  const hash = deviceHashFrom(req.headers["x-device-id"]);
+  if (!hash) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  const assetIndex = Number(req.params.assetIndex);
+  if (!Number.isInteger(assetIndex) || assetIndex < 0) {
+    res.status(400).json({ error: "Invalid digital asset" });
+    return;
+  }
+  const outcome = await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(ordersTable).where(and(eq(ordersTable.id, req.params.orderId), eq(ordersTable.deviceHash, hash))).for("update");
+    if (!order) return { status: 404 as const, error: "Order not found" };
+    if (!order.paidAt) return { status: 409 as const, error: "Download unlocks after UPI payment is confirmed" };
+    const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, order.productId));
+    if (!product || product.productType !== "digital") return { status: 404 as const, error: "Digital product not found" };
+    const asset = (product.digitalAssets ?? [])[assetIndex];
+    if (!asset) return { status: 404 as const, error: "Digital file not found" };
+    const limit = order.digitalDownloadLimit ?? product.digitalDownloadLimit ?? 0;
+    if (limit > 0 && (order.digitalDownloadCount ?? 0) >= limit) {
+      return { status: 429 as const, error: "This order has reached its download limit" };
+    }
+    await tx.update(ordersTable).set({ digitalDownloadCount: (order.digitalDownloadCount ?? 0) + 1 }).where(eq(ordersTable.id, order.id));
+    try {
+      return { status: 200 as const, url: r2Presign("GET", asset.key, 3600) };
+    } catch {
+      return { status: 503 as const, error: "Digital downloads are not configured yet" };
+    }
+  });
+  if (outcome.status !== 200) {
+    res.status(outcome.status).json({ error: outcome.error });
+    return;
+  }
+  res.json({ url: outcome.url });
 });
 
 router.post("/my/orders/:orderId/cancel", rateLimit("my-cancel", 20, 10 * 60_000), async (req, res) => {

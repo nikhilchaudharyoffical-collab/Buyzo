@@ -121,7 +121,8 @@ type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
 type ColorDraft = { name: string; image: string };
-type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "upiDiscountPercent" | "upiDiscountUpTo" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; upiDiscountPercent: string; upiDiscountUpTo: string; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string };
+type DigitalAssetDraft = { name: string; key: string; instructions: string; uploading?: boolean };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "digitalAssets" | "upiDiscountPercent" | "upiDiscountUpTo" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; productType: "physical" | "digital"; upiDiscountPercent: string; upiDiscountUpTo: string; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string; digitalAssets: DigitalAssetDraft[]; digitalDownloadLimit: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -654,6 +655,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
     setForm({
       name: product?.name ?? "",
       category: product?.category ?? "General",
+      productType: product?.productType ?? "physical",
       description: product?.description ?? "",
       price: product ? String(product.price) : "",
       compareAtPrice: product ? String(product.compareAtPrice) : "",
@@ -671,6 +673,8 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
       colors: (product?.colors ?? []).map((name, index) => ({ name, image: product?.colorImages?.[index] ?? "" })),
       sizesText: (product?.sizes ?? []).join("\n"),
+      digitalAssets: (product?.digitalAssets ?? []).map((asset) => ({ name: asset.name, key: asset.key, instructions: asset.instructions ?? "" })),
+      digitalDownloadLimit: String(product?.digitalDownloadLimit ?? 0),
     });
     setFormError("");
   };
@@ -680,6 +684,21 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
     if (!form.codEnabled && !form.upiEnabled) {
       setFormError("Select at least one payment method: COD or UPI.");
       return;
+    }
+    if (form.productType === "digital") {
+      if (!form.upiEnabled) {
+        setFormError("Digital products require UPI payment.");
+        return;
+      }
+      if (!form.digitalAssets.length || form.digitalAssets.some((asset) => !asset.key || !asset.name)) {
+        setFormError("Add at least one uploaded digital file.");
+        return;
+      }
+      const limit = Number(form.digitalDownloadLimit);
+      if (!Number.isInteger(limit) || limit < 0 || limit > 1000) {
+        setFormError("Download limit must be 0 (unlimited) or a whole number up to 1000.");
+        return;
+      }
     }
     const images = form.images.map((image) => image.trim()).filter(Boolean);
     if (!images.length) {
@@ -727,19 +746,25 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
     try {
       await saveProduct({ id: editingId, data: {
         ...form,
-        colors: colorOptions.map((color) => color.name.trim()),
-        colorImages: colorOptions.map((color) => color.image.trim()),
-        sizes,
-        bundles,
+        productType: form.productType,
         price: Number(form.price),
         compareAtPrice: Number(form.compareAtPrice),
-        stock: Number(form.stock),
         rating: Number(form.rating),
         reviewCount: Number(form.reviewCount),
         upiDiscountPercent: Number(form.upiDiscountPercent),
         upiDiscountUpTo: form.upiDiscountUpTo.trim() === "" ? null : Number(form.upiDiscountUpTo),
-        codEnabled: form.codEnabled,
-        upiEnabled: form.upiEnabled,
+        stock: form.productType === "digital" ? 0 : Number(form.stock),
+        bogoEnabled: form.productType === "digital" ? false : form.bogoEnabled,
+        codEnabled: form.productType === "digital" ? false : form.codEnabled,
+        upiEnabled: form.productType === "digital" ? true : form.upiEnabled,
+        bundles: form.productType === "digital" ? [] : bundles,
+        colors: form.productType === "digital" ? [] : colorOptions.map((color) => color.name.trim()),
+        colorImages: form.productType === "digital" ? [] : colorOptions.map((color) => color.image.trim()),
+        sizes: form.productType === "digital" ? [] : sizes,
+        digitalAssets: form.productType === "digital"
+          ? form.digitalAssets.map((asset) => ({ name: asset.name.trim(), key: asset.key, ...(asset.instructions.trim() ? { instructions: asset.instructions.trim() } : {}) }))
+          : [],
+        digitalDownloadLimit: form.productType === "digital" ? Number(form.digitalDownloadLimit) : 0,
         images,
         highlights: form.highlights.map((item) => item.trim()).filter(Boolean),
       } });
@@ -758,20 +783,81 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const removeColor = (index: number) => setForm((current) => current && ({ ...current, colors: current.colors.filter((_, itemIndex) => itemIndex !== index) }));
   const addImage = () => setForm((current) => current && ({ ...current, images: [...current.images, ""] }));
   const removeImage = (index: number) => setForm((current) => current && ({ ...current, images: current.images.length > 1 ? current.images.filter((_, itemIndex) => itemIndex !== index) : current.images }));
+  const addDigitalAsset = () => setForm((current) => current && ({ ...current, digitalAssets: [...current.digitalAssets, { name: "", key: "", instructions: "" }] }));
+  const removeDigitalAsset = (index: number) => setForm((current) => current && ({ ...current, digitalAssets: current.digitalAssets.filter((_, itemIndex) => itemIndex !== index) }));
+  const setDigitalAsset = (index: number, patch: Partial<DigitalAssetDraft>) => setForm((current) => current && ({
+    ...current,
+    digitalAssets: current.digitalAssets.map((asset, itemIndex) => itemIndex === index ? { ...asset, ...patch } : asset),
+  }));
+  const uploadDigitalAsset = async (index: number, file: File) => {
+    setDigitalAsset(index, { uploading: true });
+    try {
+      const prepared = await request<{ key: string; uploadUrl: string; filename: string }>("/api/admin/digital-upload", {
+        method: "POST",
+        body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream" }),
+      });
+      const uploaded = await fetch(prepared.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
+      if (!uploaded.ok) throw new Error(`Upload failed (${uploaded.status})`);
+      setDigitalAsset(index, { name: file.name, key: prepared.key, uploading: false });
+      setFormError("");
+    } catch (error) {
+      setDigitalAsset(index, { uploading: false });
+      setFormError(error instanceof Error ? error.message : "Could not upload digital file");
+    }
+  };
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed live. Product and bundle prices are stored in INR (₹).</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
     {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
-      <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label><label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label><label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
+      <section className="bd-switches" aria-label="Product type">
+        <strong>Product type</strong>
+        <div className="bd-product-type">
+          <label className={form.productType === "physical" ? "active" : ""}>
+            <input type="radio" name="productType" checked={form.productType === "physical"} onChange={() => setForm({ ...form, productType: "physical", codEnabled: true, upiEnabled: true })} />
+            <Package size={18} /><span><strong>Physical product</strong><small>Ships to an address. Stock and COD/UPI apply.</small></span>
+          </label>
+          <label className={form.productType === "digital" ? "active" : ""}>
+            <input type="radio" name="productType" checked={form.productType === "digital"} onChange={() => setForm({ ...form, productType: "digital", codEnabled: false, upiEnabled: true, stock: "0", bogoEnabled: false })} />
+            <Download size={18} /><span><strong>Digital product</strong><small>Instant PDF, e-book or file delivery after UPI payment.</small></span>
+          </label>
+        </div>
+      </section>
+      {form.productType === "digital" && (
+        <section className="bd-digital-editor">
+          <header><div><strong>Digital files</strong><small>Upload PDF, ZIP or supported digital assets to private R2 storage.</small></div><button type="button" className="bd-button secondary compact" onClick={addDigitalAsset} disabled={form.digitalAssets.length >= 20}><Plus size={14} /> Add file</button></header>
+          {form.digitalAssets.map((asset, index) => (
+            <div className="bd-digital-file" key={`digital-${index}`}>
+              <label className="bd-digital-upload">
+                <span>{asset.uploading ? "Uploading..." : asset.key ? "Replace file" : "Choose file"}</span>
+                <input type="file" accept=".pdf,.zip,.epub,.png,.jpg,.jpeg,.webp,.mp3,.mp4,.doc,.docx,.txt" disabled={asset.uploading} onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (file) void uploadDigitalAsset(index, file);
+                }} />
+              </label>
+              <div className="bd-digital-details">
+                <label><span>File name</span><input required value={asset.name} onChange={(event) => setDigitalAsset(index, { name: event.target.value })} placeholder="e.g. Complete guide.pdf" /></label>
+                <label><span>Buyer instructions <small>optional</small></span><input maxLength={300} value={asset.instructions} onChange={(event) => setDigitalAsset(index, { instructions: event.target.value })} placeholder="e.g. Open the PDF on any device" /></label>
+                {asset.key && <small className="bd-digital-ready">Uploaded securely</small>}
+              </div>
+              <button type="button" className="bd-icon-button subtle-danger" onClick={() => removeDigitalAsset(index)} aria-label={`Remove digital file ${asset.name || index + 1}`}><Trash2 size={15} /></button>
+            </div>
+          ))}
+          {!form.digitalAssets.length && <p className="bd-digital-empty">No digital files yet. Add one or more files for this product.</p>}
+          <div className="bd-form-grid"><label>Download limit<input type="number" min="0" max="1000" step="1" value={form.digitalDownloadLimit} onChange={(event) => setForm({ ...form, digitalDownloadLimit: event.target.value })} /><small>0 means unlimited downloads.</small></label></div>
+        </section>
+      )}
+      <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label>{form.productType === "physical" && <label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>}<label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>
       <section className="bd-switches" aria-label="Product options">
-        <label className="bd-switch-row"><input type="checkbox" checked={form.bogoEnabled} onChange={(event) => setForm({ ...form, bogoEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Buy 1 Get 1 Free</strong><small>Every unit bought brings one free unit. Both come out of stock, and the customer sees it at billing.</small></span></label>
+        {form.productType === "physical" && <label className="bd-switch-row"><input type="checkbox" checked={form.bogoEnabled} onChange={(event) => setForm({ ...form, bogoEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Buy 1 Get 1 Free</strong><small>Every unit bought brings one free unit. Both come out of stock, and the customer sees it at billing.</small></span></label>}
         <label className="bd-switch-row"><input type="checkbox" checked={form.reviewsEnabled} onChange={(event) => setForm({ ...form, reviewsEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Accept customer reviews</strong><small>Delivered-order customers can review this product (the store-wide switch in the Reviews tab must also be on).</small></span></label>
       </section>
       <section className="bd-switches" aria-label="Accepted payment methods">
         <strong>Payment methods</strong>
-        <label className="bd-switch-row"><input type="checkbox" checked={form.codEnabled} onChange={(event) => setForm({ ...form, codEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Cash on delivery (COD)</strong><small>Allow customers to place this product as a COD order.</small></span></label>
+        {form.productType === "physical" && <label className="bd-switch-row"><input type="checkbox" checked={form.codEnabled} onChange={(event) => setForm({ ...form, codEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>Cash on delivery (COD)</strong><small>Allow customers to place this product as a COD order.</small></span></label>}
         <label className="bd-switch-row"><input type="checkbox" checked={form.upiEnabled} onChange={(event) => setForm({ ...form, upiEnabled: event.target.checked })} /><span className="bd-switch" aria-hidden="true" /><span><strong>UPI payment</strong><small>Allow customers to pay for this product using UPI.</small></span></label>
       </section>
+      {form.productType === "physical" && <>
       <section className="bd-bundle-editor">
         <header><div><strong>Colors and sizes</strong><small>Optional. Colors need a swatch image URL; add sizes one per line.</small></div><button type="button" className="bd-button secondary compact" onClick={addColor} disabled={form.colors.length >= 30}><Plus size={14} /> Add color</button></header>
         {form.colors.map((color, index) => <div className="bd-color-row" key={`color-${index}`}><ColorPreview src={color.image} /><label><span>Color {index + 1}</span><input maxLength={40} placeholder="e.g. Midnight black" value={color.name} onChange={(event) => setColor(index, { name: event.target.value })} /></label><label><span>Swatch image URL</span><input type="url" placeholder="https://example.com/black-variant.jpg" value={color.image} onChange={(event) => setColor(index, { image: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeColor(index)} aria-label={`Remove color ${color.name || index + 1}`}><Trash2 size={15} /></button></div>)}
@@ -784,6 +870,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
         const save = quantity > 0 && price > 0 && regular > price ? Math.round((1 - price / regular) * 100) : 0;
         return <div className="bd-bundle-row" key={`bundle-${index}`}><label><span>Units</span><input type="number" min="1" max="10" step="1" value={bundle.quantity} onChange={(event) => setBundle(index, { quantity: event.target.value })} /></label><label><span>Total price (₹)</span><input type="number" min="0" step="0.01" placeholder="e.g. 699" value={bundle.price} onChange={(event) => setBundle(index, { price: event.target.value })} /></label><label><span>Name <small>optional</small></span><input maxLength={40} placeholder="e.g. Family pack" value={bundle.label} onChange={(event) => setBundle(index, { label: event.target.value })} /></label><label><span>Badge <small>optional</small></span><input maxLength={24} placeholder="e.g. Most popular" value={bundle.badge} onChange={(event) => setBundle(index, { badge: event.target.value })} /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeBundle(index)} aria-label={`Remove bundle ${index + 1}`}><Trash2 size={15} /></button>{save > 0 && <small className="bd-bundle-save">Customer saves {save}% vs the normal price</small>}</div>;
       })}</section>
+      </>}
       <label>Description<textarea required value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} /></label>
       <section className="bd-image-editor"><header><div><strong>Product images</strong><small>Paste an image URL to preview it. Each image has its own row.</small></div><button type="button" className="bd-button secondary compact" onClick={addImage}><ImagePlus size={14} /> Add image</button></header>{form.images.map((image, index) => <div className="bd-image-row" key={`image-${index}`}><ProductImagePreview src={image} index={index} /><label><span>Image {index + 1} URL</span><input type="url" value={image} onChange={(event) => setImage(index, event.target.value)} placeholder="https://example.com/product.jpg" /></label><button type="button" className="bd-icon-button subtle-danger" onClick={() => removeImage(index)} disabled={form.images.length === 1} aria-label={`Remove image ${index + 1}`} title="Remove image"><Trash2 size={15} /></button></div>)}</section>
       <label>Highlights <small>One per line</small><textarea value={form.highlights.join("\n")} onChange={(event) => setTextList("highlights", event.target.value)} /></label>

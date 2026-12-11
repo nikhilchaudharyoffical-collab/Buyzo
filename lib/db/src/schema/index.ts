@@ -20,6 +20,7 @@ export const productsTable = pgTable("products", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
   category: text("category").notNull(),
+  productType: text("product_type").notNull().default("physical"),
   description: text("description").notNull(),
   price: real("price").notNull(),
   compareAtPrice: real("compare_at_price").notNull(),
@@ -43,6 +44,8 @@ export const productsTable = pgTable("products", {
   colors: text("colors").array().notNull().default([]),
   colorImages: text("color_images").array().notNull().default([]),
   sizes: text("sizes").array().notNull().default([]),
+  digitalAssets: jsonb("digital_assets").$type<{ name: string; key: string; instructions?: string }[]>().notNull().default([]),
+  digitalDownloadLimit: integer("digital_download_limit").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),
@@ -64,7 +67,11 @@ export const ordersTable = pgTable("orders", {
     .notNull(),
   customerName: text("customer_name").notNull(),
   customerContact: text("customer_contact").notNull(),
+  customerEmail: text("customer_email"),
   address: text("address").notNull(),
+  digitalAccessToken: text("digital_access_token"),
+  digitalDownloadCount: integer("digital_download_count").notNull().default(0),
+  digitalDownloadLimit: integer("digital_download_limit"),
   // Payment reference that travels in the UPI note (UPI orders only). Separate from the order ID.
   transactionId: text("transaction_id"),
   // UPI orders: exact amount in paise the customer must pay (total minus a unique 1-99 paise offset).
