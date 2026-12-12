@@ -36,6 +36,18 @@ Isse `products`, `orders`, `analytics`, aur `analytics_daily` tables ban jayengi
    - `FRONTEND_ORIGIN` — apna exact Vercel origin, jaise `https://your-store.vercel.app` (multiple origins comma-separated ho sakte hain)
 5. Deploy hone do. Deploy hone ke baad tumhe ek URL milega jaisे `https://buyzo-api.onrender.com`
 
+## Digital product storage (Supabase Storage)
+
+Neon remains the app database. Digital product files use Supabase Storage separately:
+
+1. Supabase mein project banao aur Storage mein `digital-products` naam ka **private** bucket banao.
+2. Bucket ka maximum file size 50 MB set karo.
+3. Render ke API service environment mein `SUPABASE_URL` aur `SUPABASE_SERVICE_ROLE_KEY` set karo. Service-role key sirf backend/Render par rakho—frontend ya chat mein kabhi nahi.
+4. `SUPABASE_STORAGE_BUCKET` ko `digital-products` rakho, phir API redeploy karo.
+5. Supabase API settings mein apne frontend origin ko allow karo agar admin upload par browser CORS error aaye.
+
+Uploads short-lived signed URLs se hote hain. Downloads private bucket se tabhi short-lived signed URL lete hain jab order paid aur customer device se authorized ho. Supabase configure karne ke baad pehle se R2 par uploaded files ko Admin > Products mein dobara upload karna hoga.
+
 ## Step 3 — Frontend deploy karo (Vercel)
 
 1. `vercel.json` file mein `YOUR-BACKEND-URL.onrender.com` ko Step 2 wale actual Render URL se replace karo:

@@ -5,7 +5,7 @@ import { db, ordersTable, productsTable, reviewsTable } from "@workspace/db";
 import { rateLimit } from "../lib/rateLimit";
 import { DAY_MS } from "../lib/time";
 import { deviceHashFrom, toOrder } from "./store";
-import { r2Presign } from "../lib/r2";
+import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 
 // "My orders": the customer's browser holds a secret id, the server keeps only its hash on each order.
 // No login, no order ID to remember. Phone-OTP recovery can be added later on top of this.
@@ -72,7 +72,7 @@ router.get("/my/orders/:orderId/digital/:assetIndex", rateLimit("digital-downloa
     }
     await tx.update(ordersTable).set({ digitalDownloadCount: (order.digitalDownloadCount ?? 0) + 1 }).where(eq(ordersTable.id, order.id));
     try {
-      return { status: 200 as const, url: r2Presign("GET", asset.key, 3600) };
+      return { status: 200 as const, url: await supabaseSignedDownloadUrl(asset.key, 3600) };
     } catch {
       return { status: 503 as const, error: "Digital downloads are not configured yet" };
     }

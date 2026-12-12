@@ -6,7 +6,7 @@ import { digitalEmailEnabled, getCurrencyRates, reviewsSwitchOn, setCurrencyRate
 import { requireAdminAuth } from "./store";
 import { DAY_MS, istDay, istHour, istLabel, istWeekday } from "../lib/time";
 import { randomUUID } from "node:crypto";
-import { r2Presign } from "../lib/r2";
+import { supabaseSignedUploadUrl } from "../lib/supabase-storage";
 
 const router: IRouter = Router();
 router.use(requireAdminAuth);
@@ -31,21 +31,26 @@ router.get("/settings", async (_req, res) => {
 router.post("/digital-upload", async (req, res) => {
   const filename = typeof req.body?.filename === "string" ? req.body.filename.trim() : "";
   const contentType = typeof req.body?.contentType === "string" ? req.body.contentType.trim() : "";
+  const fileSize = req.body?.fileSize;
   if (!filename || !contentType) {
     res.status(400).json({ error: "Provide a filename and content type" });
     return;
   }
-  if (!/^(application\/pdf|application\/zip|application\/x-zip-compressed|image\/|text\/|video\/|audio\/)/.test(contentType)) {
+  if (!Number.isInteger(fileSize) || fileSize <= 0 || fileSize > 50 * 1024 * 1024) {
+    res.status(400).json({ error: "Digital files must be between 1 byte and 50 MB" });
+    return;
+  }
+  if (!/^(application\/(pdf|zip|x-zip-compressed|epub\+zip|msword|vnd\.openxmlformats-officedocument\.wordprocessingml\.document|octet-stream)|image\/|text\/|video\/|audio\/)/.test(contentType)) {
     res.status(400).json({ error: "Unsupported digital file type" });
     return;
   }
   const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 120);
   const key = `digital/${randomUUID()}-${safeName}`;
   try {
-    const uploadUrl = r2Presign("PUT", key, 900, contentType);
+    const uploadUrl = await supabaseSignedUploadUrl(key);
     res.json({ key, uploadUrl, filename: safeName, contentType });
   } catch (error) {
-    res.status(503).json({ error: error instanceof Error ? error.message : "Cloudflare R2 is not configured" });
+    res.status(503).json({ error: error instanceof Error ? error.message : "Supabase Storage could not create an upload URL" });
   }
 });
 

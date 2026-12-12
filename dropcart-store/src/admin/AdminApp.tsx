@@ -801,7 +801,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
     try {
       const prepared = await request<{ key: string; uploadUrl: string; filename: string }>("/api/admin/digital-upload", {
         method: "POST",
-        body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream" }),
+        body: JSON.stringify({ filename: file.name, contentType: file.type || "application/octet-stream", fileSize: file.size }),
       });
       const uploaded = await fetch(prepared.uploadUrl, { method: "PUT", headers: { "Content-Type": file.type || "application/octet-stream" }, body: file });
       if (!uploaded.ok) throw new Error(`Upload failed (${uploaded.status})`);
@@ -831,7 +831,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       </section>
       {form.productType === "digital" && (
         <section className="bd-digital-editor">
-          <header><div><strong>Digital files</strong><small>Upload PDF, ZIP or supported digital assets to private R2 storage.</small></div><button type="button" className="bd-button secondary compact" onClick={addDigitalAsset} disabled={form.digitalAssets.length >= 20}><Plus size={14} /> Add file</button></header>
+          <header><div><strong>Digital files</strong><small>Upload PDF, ZIP or supported files to private Supabase Storage. Maximum 50 MB per file.</small></div><button type="button" className="bd-button secondary compact" onClick={addDigitalAsset} disabled={form.digitalAssets.length >= 20}><Plus size={14} /> Add file</button></header>
           {form.digitalAssets.map((asset, index) => (
             <div className="bd-digital-file" key={`digital-${index}`}>
               <label className="bd-digital-upload">

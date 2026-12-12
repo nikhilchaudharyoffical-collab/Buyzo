@@ -3,7 +3,7 @@ import { Router, type IRouter } from "express";
 import { and, eq, gte, lte, sql } from "drizzle-orm";
 import { db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable } from "@workspace/db";
 import { rateLimit } from "../lib/rateLimit";
-import { r2Presign } from "../lib/r2";
+import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { sendDigitalDeliveryEmail } from "../lib/resend";
 import { digitalEmailEnabled } from "../lib/settings";
 
@@ -38,7 +38,7 @@ export const fulfillDigitalOrder = async (orderId: string) => {
   const [product] = await db.select().from(productsTable).where(eq(productsTable.id, order.productId));
   if (!product || product.productType !== "digital" || !product.digitalAssets?.length) return false;
   try {
-    const downloadUrl = r2Presign("GET", product.digitalAssets[0].key, 3600);
+    const downloadUrl = await supabaseSignedDownloadUrl(product.digitalAssets[0].key, 3600);
     return await sendDigitalDeliveryEmail({
       to: order.customerEmail,
       customerName: order.customerName,
