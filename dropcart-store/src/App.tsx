@@ -404,7 +404,7 @@ function PurchaseModal({
           customerName: name,
           customerContact: contact,
           customerEmail: isDigital ? email.trim() : undefined,
-          address: isDigital ? "" : address,
+          address: isDigital ? undefined : address,
         } as OrderInput,
       },
       {
