@@ -1,32 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { Check, Clock3, Copy, Plus, RefreshCcw, Smartphone } from "lucide-react";
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { qrMatrix } from "@/lib/qr";
 import { PayIcon } from "@/components/pay-icons";
 import { UPI_PAYEE_NAME, UPI_WINDOW_SECONDS, upiLinks, upiNote } from "@/lib/upi";
-
-const reducedMotion = () => typeof window !== "undefined" && !!window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-
-/** Amount counts up from 0 when the card opens. */
-function useCountUp(target: number, ms = 900) {
-  const [value, setValue] = useState(() => (reducedMotion() ? target : 0));
-  useEffect(() => {
-    if (reducedMotion()) {
-      setValue(target);
-      return;
-    }
-    let raf = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const p = Math.min(1, (now - start) / ms);
-      setValue(p < 1 ? Math.round(target * (1 - Math.pow(1 - p, 3)) * 100) / 100 : target);
-      if (p < 1) raf = requestAnimationFrame(tick);
-    };
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target, ms]);
-  return value;
-}
 
 const RING_R = 21;
 const RING_C = 2 * Math.PI * RING_R;
@@ -111,7 +88,6 @@ export function UpiPaymentCard({
   const [hint, setHint] = useState("");
   const [copied, setCopied] = useState(false);
   const [submitted, setSubmitted] = useState(false);
-  const shownTotal = useCountUp(order.total);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 500);
@@ -146,15 +122,23 @@ export function UpiPaymentCard({
   // Short success moment, then hand over to the parent (which shows the order confirmation)
   const markPaid = (paidAt: string | null) => {
     setSubmitted(true);
-    window.setTimeout(() => onPaid(paidAt), reducedMotion() ? 300 : 1700);
+    window.setTimeout(() => onPaid(paidAt), 1700);
   };
 
   // The money is confirmed by the server (it sees the Paytm "received" notification). Ask every few seconds.
   const [checking, setChecking] = useState(false);
+  const [returningFromApp, setReturningFromApp] = useState(false);
   const paidRef = useRef(false);
   const failures = useRef(0);
+  const resumeTimer = useRef<number | null>(null);
   const checkPaid = async (manual = false) => {
     if (paidRef.current || !order.transactionId) return;
+    if (!manual && (document.visibilityState === "hidden" || resumeTimer.current !== null)) return;
+    if (manual && resumeTimer.current !== null) {
+      window.clearTimeout(resumeTimer.current);
+      resumeTimer.current = null;
+      setReturningFromApp(false);
+    }
     if (manual) setChecking(true);
     try {
       const result = await customFetch<{ paid: boolean; status?: string; paidAt?: string | null }>(
@@ -180,12 +164,26 @@ export function UpiPaymentCard({
     }
   };
   useEffect(() => {
+    const checkAfterResume = () => {
+      if (document.visibilityState !== "visible") return;
+      if (resumeTimer.current !== null) return;
+      setReturningFromApp(true);
+      resumeTimer.current = window.setTimeout(() => {
+        resumeTimer.current = null;
+        setReturningFromApp(false);
+        void checkPaid();
+      }, 1700);
+    };
     const timer = window.setInterval(() => void checkPaid(), 3000);
-    // Browsers pause timers while the customer is in the UPI app: check right away when they come back.
-    const onVisible = () => { if (document.visibilityState === "visible") void checkPaid(); };
-    document.addEventListener("visibilitychange", onVisible);
-    void checkPaid();
-    return () => { window.clearInterval(timer); document.removeEventListener("visibilitychange", onVisible); };
+    document.addEventListener("visibilitychange", checkAfterResume);
+    window.addEventListener("focus", checkAfterResume);
+    checkAfterResume();
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", checkAfterResume);
+      window.removeEventListener("focus", checkAfterResume);
+      if (resumeTimer.current !== null) window.clearTimeout(resumeTimer.current);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [order.id, order.transactionId]);
 
@@ -195,28 +193,21 @@ export function UpiPaymentCard({
     setHint("");
   };
 
-  const rise = (i: number) => ({ "--i": i } as CSSProperties);
-
   return (
     <div className="modal-backdrop upi-layer" role="dialog" aria-modal="true" aria-label="Pay with UPI">
       <div className="upi-card">
         {submitted ? (
           <div className="upi-done">
-            <div className="upi-done-burst" aria-hidden="true">
-              {Array.from({ length: 20 }, (_, i) => (
-                <i key={i} style={{ "--a": `${(i * 360) / 20}deg`, "--d": `${70 + ((i * 17) % 40)}px`, "--c": i % 4 } as CSSProperties} />
-              ))}
-            </div>
             <svg className="upi-done-check" viewBox="0 0 64 64" aria-hidden="true">
               <circle cx="32" cy="32" r="28" />
               <path d="M20 33l8 8 17-19" />
             </svg>
             <strong>Thank you!</strong>
-            <p>Payment received. Placing your order...</p>
+            <p>Payment confirmed. Completing your order...</p>
           </div>
         ) : (
           <>
-            <div className="upi-top upi-rise" style={rise(0)}>
+            <div className="upi-top">
               <div className="upi-title-block">
                 <span className="upi-title"><PayIcon brand="upi" size={22} /> Pay with UPI</span>
                 <small>Order #{order.id}</small>
@@ -243,12 +234,12 @@ export function UpiPaymentCard({
               </span>
             </div>
 
-            <div className="upi-amount upi-rise" style={rise(1)}>
+            <div className="upi-amount">
               <small>Total amount to pay</small>
-              <strong>{money(shownTotal)}</strong>
+              <strong>{money(order.total)}</strong>
             </div>
 
-            <div className="upi-order-summary upi-rise" style={rise(1)}>
+            <div className="upi-order-summary">
               <div>
                 <small>Order</small>
                 <strong>{order.productName}</strong>
@@ -259,7 +250,7 @@ export function UpiPaymentCard({
             </div>
 
             {expired ? (
-              <div className="upi-expired upi-rise" style={rise(2)}>
+              <div className="upi-expired">
                 <Clock3 size={26} />
                 <strong>Payment window closed</strong>
                 <p>We didn't receive your payment in time. You can try again for the same order.</p>
@@ -267,18 +258,17 @@ export function UpiPaymentCard({
               </div>
             ) : (
               <>
-                <div className="upi-qr-block upi-rise" style={rise(2)}>
+                <div className="upi-qr-block">
                   <div className="upi-qr">
                     <UpiQr value={links.generic} />
                     <i className="c tl" /><i className="c tr" /><i className="c bl" /><i className="c br" />
-                    <span className="upi-scan" aria-hidden="true" />
                   </div>
                   <p>Scan with any UPI app from another phone</p>
                 </div>
 
-                <div className="upi-divider upi-rise" style={rise(3)}><span><Smartphone size={12} /> or pay on this phone</span></div>
+                <div className="upi-divider"><span><Smartphone size={12} /> or pay on this phone</span></div>
 
-                <div className="upi-apps upi-rise" style={rise(4)}>
+                <div className="upi-apps">
                   {APPS.map((app) => (
                     <a key={app.key} className="upi-app" href={links[app.key]} onClick={openApp}>
                       <span className="upi-app-plate"><PayIcon brand={app.key} size={40} /></span>
@@ -292,7 +282,7 @@ export function UpiPaymentCard({
                 </div>
                 {hint && <p className="upi-hint">{hint}</p>}
 
-                <dl className="upi-details upi-rise" style={rise(5)}>
+                <dl className="upi-details">
                   <div><dt>Paying to</dt><dd>{UPI_PAYEE_NAME}</dd></div>
                   <div>
                     <dt>Note</dt>
@@ -304,13 +294,13 @@ export function UpiPaymentCard({
                     </dd>
                   </div>
                 </dl>
-                <p className="upi-secure">Pay the exact amount shown, down to the paise. It is pre-filled in the app and is how we recognise your payment.</p>
+                <p className="upi-secure">Pay the exact whole-rupee amount shown. It is pre-filled in the app and is used to match your payment.</p>
 
-                <div className="upi-wait upi-rise" style={rise(6)}><span className="upi-radar" /> Waiting for your payment...</div>
+                <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>
               </>
             )}
 
-            <div className="upi-actions upi-rise" style={rise(7)}>
+            <div className="upi-actions">
               {!expired && <button type="button" className="upi-paid" disabled={checking} onClick={() => void checkPaid(true)}>{checking ? "Checking..." : "I've paid"}</button>}
               <button type="button" className="upi-cancel" onClick={onCancel}>Cancel payment</button>
             </div>

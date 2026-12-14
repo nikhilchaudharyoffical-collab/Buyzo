@@ -48,6 +48,8 @@ Neon remains the app database. Digital product files use Supabase Storage separa
 
 Uploads short-lived signed URLs se hote hain. Downloads private bucket se tabhi short-lived signed URL lete hain jab order paid aur customer device se authorized ho. Supabase configure karne ke baad pehle se R2 par uploaded files ko Admin > Products mein dobara upload karna hoga.
 
+E-book ke free preview ke liye Admin > Products mein digital product edit karke `Free book preview` section se JPG/PNG/WebP page images reading order mein upload karo, phir `Free pages to show` set karo. Sirf chune hue preview pages short-lived signed links se dikhte hain; poori e-book paid download ke baad hi milti hai. UPI payment exact whole-rupee product price se match hota hai; same amount 40 minutes ke liye reserve ho to checkout ₹1 kam amount use karta hai. UPI percentage discounts nahi lagte.
+
 ## Step 3 — Frontend deploy karo (Vercel)
 
 1. `vercel.json` file mein `YOUR-BACKEND-URL.onrender.com` ko Step 2 wale actual Render URL se replace karo:

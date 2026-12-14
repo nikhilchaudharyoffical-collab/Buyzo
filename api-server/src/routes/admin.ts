@@ -54,6 +54,28 @@ router.post("/digital-upload", async (req, res) => {
   }
 });
 
+router.post("/preview-upload", async (req, res) => {
+  const filename = typeof req.body?.filename === "string" ? req.body.filename.trim() : "";
+  const contentType = typeof req.body?.contentType === "string" ? req.body.contentType.trim().toLowerCase() : "";
+  const fileSize = req.body?.fileSize;
+  if (!filename || !["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+    res.status(400).json({ error: "Choose a JPG, PNG, or WebP preview page image" });
+    return;
+  }
+  if (!Number.isInteger(fileSize) || fileSize <= 0 || fileSize > 5 * 1024 * 1024) {
+    res.status(400).json({ error: "Preview images must be between 1 byte and 5 MB" });
+    return;
+  }
+  const safeName = filename.replace(/[^a-zA-Z0-9._-]/g, "-").replace(/-+/g, "-").slice(0, 120);
+  const key = `previews/${randomUUID()}-${safeName}`;
+  try {
+    const uploadUrl = await supabaseSignedUploadUrl(key);
+    res.json({ key, uploadUrl, filename: safeName, contentType });
+  } catch (error) {
+    res.status(503).json({ error: error instanceof Error ? error.message : "Supabase Storage could not create a preview upload URL" });
+  }
+});
+
 router.put("/currency-rates", async (req, res) => {
   const rates = req.body?.currencyRates;
   if (!rates || typeof rates !== "object" || Array.isArray(rates)) {

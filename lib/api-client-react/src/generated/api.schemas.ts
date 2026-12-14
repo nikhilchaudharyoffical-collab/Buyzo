@@ -37,8 +37,6 @@ export interface Product {
   highlights: string[];
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
-  upiDiscountPercent: number;
-  upiDiscountUpTo: number | null;
   codEnabled: boolean;
   upiEnabled: boolean;
   bundles: Bundle[];
@@ -47,6 +45,8 @@ export interface Product {
   sizes: string[];
   digitalAssets: DigitalAsset[];
   digitalDownloadLimit: number;
+  previewImages: string[];
+  previewPageCount: number;
 }
 
 export interface ProductInput {
@@ -74,8 +74,6 @@ export interface ProductInput {
   highlights: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
-  upiDiscountPercent?: number;
-  upiDiscountUpTo?: number | null;
   codEnabled?: boolean;
   upiEnabled?: boolean;
   bundles?: Bundle[];
@@ -84,6 +82,8 @@ export interface ProductInput {
   sizes?: string[];
   digitalAssets?: DigitalAsset[];
   digitalDownloadLimit?: number;
+  previewImages?: string[];
+  previewPageCount?: number;
 }
 
 export interface ProductUpdate {
@@ -111,8 +111,6 @@ export interface ProductUpdate {
   highlights?: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
-  upiDiscountPercent?: number;
-  upiDiscountUpTo?: number | null;
   codEnabled?: boolean;
   upiEnabled?: boolean;
   bundles?: Bundle[];
@@ -121,6 +119,8 @@ export interface ProductUpdate {
   sizes?: string[];
   digitalAssets?: DigitalAsset[];
   digitalDownloadLimit?: number;
+  previewImages?: string[];
+  previewPageCount?: number;
 }
 
 export type OrderPaymentMethod = typeof OrderPaymentMethod[keyof typeof OrderPaymentMethod];

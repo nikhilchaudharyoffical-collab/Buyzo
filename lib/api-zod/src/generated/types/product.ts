@@ -29,8 +29,6 @@ export interface Product {
   highlights: string[];
   bogoEnabled: boolean;
   reviewsEnabled: boolean;
-  upiDiscountPercent: number;
-  upiDiscountUpTo: number | null;
   codEnabled: boolean;
   upiEnabled: boolean;
   bundles: Bundle[];
@@ -39,4 +37,6 @@ export interface Product {
   sizes: string[];
   digitalAssets: DigitalAsset[];
   digitalDownloadLimit: number;
+  previewImages: string[];
+  previewPageCount: number;
 }

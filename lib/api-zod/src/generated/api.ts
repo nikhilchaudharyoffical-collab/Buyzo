@@ -48,8 +48,6 @@ export const ListProductsResponseItem = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "upiDiscountPercent": zod.number(),
-  "upiDiscountUpTo": zod.number().nullable(),
   "codEnabled": zod.boolean(),
   "upiEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
@@ -57,7 +55,9 @@ export const ListProductsResponseItem = zod.object({
   "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40)),
   "digitalAssets": zod.array(DigitalAssetSchema),
-  "digitalDownloadLimit": zod.number().int()
+  "digitalDownloadLimit": zod.number().int(),
+  "previewImages": zod.array(zod.string().max(500)),
+  "previewPageCount": zod.number().int().min(0).max(30)
 })
 export const ListProductsResponse = zod.array(ListProductsResponseItem)
 
@@ -95,8 +95,6 @@ export const CreateProductBody = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean().optional(),
   "reviewsEnabled": zod.boolean().optional(),
-  "upiDiscountPercent": zod.number().optional(),
-  "upiDiscountUpTo": zod.number().nullable().optional(),
   "codEnabled": zod.boolean().optional(),
   "upiEnabled": zod.boolean().optional(),
   "bundles": zod.array(BundleSchema).max(6).optional(),
@@ -104,7 +102,9 @@ export const CreateProductBody = zod.object({
   "colorImages": zod.array(zod.string().url()).max(30).optional(),
   "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional(),
   "digitalAssets": zod.array(DigitalAssetSchema).max(20).optional(),
-  "digitalDownloadLimit": zod.number().int().min(0).max(1000).optional()
+  "digitalDownloadLimit": zod.number().int().min(0).max(1000).optional(),
+  "previewImages": zod.array(zod.string().max(500)).max(30).optional(),
+  "previewPageCount": zod.number().int().min(0).max(30).optional()
 })
 
 export const CreateProductResponse = zod.object({
@@ -122,8 +122,6 @@ export const CreateProductResponse = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "upiDiscountPercent": zod.number(),
-  "upiDiscountUpTo": zod.number().nullable(),
   "codEnabled": zod.boolean(),
   "upiEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
@@ -131,7 +129,9 @@ export const CreateProductResponse = zod.object({
   "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40)),
   "digitalAssets": zod.array(DigitalAssetSchema),
-  "digitalDownloadLimit": zod.number().int()
+  "digitalDownloadLimit": zod.number().int(),
+  "previewImages": zod.array(zod.string().max(500)),
+  "previewPageCount": zod.number().int().min(0).max(30)
 })
 
 
@@ -172,14 +172,16 @@ export const UpdateProductBody = zod.object({
   "highlights": zod.array(zod.string()).optional(),
   "bogoEnabled": zod.boolean().optional(),
   "reviewsEnabled": zod.boolean().optional(),
-  "upiDiscountPercent": zod.number().optional(),
-  "upiDiscountUpTo": zod.number().nullable().optional(),
   "codEnabled": zod.boolean().optional(),
   "upiEnabled": zod.boolean().optional(),
   "bundles": zod.array(BundleSchema).max(6).optional(),
   "colors": zod.array(zod.string().min(1).max(40)).max(30).optional(),
   "colorImages": zod.array(zod.string().url()).max(30).optional(),
-  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional()
+  "sizes": zod.array(zod.string().min(1).max(40)).max(30).optional(),
+  "digitalAssets": zod.array(DigitalAssetSchema).max(20).optional(),
+  "digitalDownloadLimit": zod.number().int().min(0).max(1000).optional(),
+  "previewImages": zod.array(zod.string().max(500)).max(30).optional(),
+  "previewPageCount": zod.number().int().min(0).max(30).optional()
 })
 
 export const UpdateProductResponse = zod.object({
@@ -197,8 +199,6 @@ export const UpdateProductResponse = zod.object({
   "highlights": zod.array(zod.string()),
   "bogoEnabled": zod.boolean(),
   "reviewsEnabled": zod.boolean(),
-  "upiDiscountPercent": zod.number(),
-  "upiDiscountUpTo": zod.number().nullable(),
   "codEnabled": zod.boolean(),
   "upiEnabled": zod.boolean(),
   "bundles": zod.array(BundleSchema),
@@ -206,7 +206,9 @@ export const UpdateProductResponse = zod.object({
   "colorImages": zod.array(zod.string().url()),
   "sizes": zod.array(zod.string().max(40)),
   "digitalAssets": zod.array(DigitalAssetSchema),
-  "digitalDownloadLimit": zod.number().int()
+  "digitalDownloadLimit": zod.number().int(),
+  "previewImages": zod.array(zod.string().max(500)),
+  "previewPageCount": zod.number().int().min(0).max(30)
 })
 
 

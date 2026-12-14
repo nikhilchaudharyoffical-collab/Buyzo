@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
 import {
   analyticsTable,
   analyticsDailyTable,
@@ -25,6 +25,7 @@ import {
 import { rateLimit } from "../lib/rateLimit";
 import { DAY_MS, istDay } from "../lib/time";
 import { getDisplayCurrency } from "../lib/settings";
+import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 
 const router: IRouter = Router();
 const analyticsId = "summary";
@@ -147,8 +148,6 @@ const initialProduct: Product = {
   images: seedImages,
   bogoEnabled: false,
   reviewsEnabled: true,
-  upiDiscountPercent: 1.5,
-  upiDiscountUpTo: null,
   codEnabled: true,
   upiEnabled: true,
   bundles: [],
@@ -157,6 +156,8 @@ const initialProduct: Product = {
   sizes: [],
   digitalAssets: [],
   digitalDownloadLimit: 0,
+  previewImages: [],
+  previewPageCount: 0,
   highlights: [
     "AMOLED edge-to-edge display",
     "7-day battery with fast magnetic charging",
@@ -183,8 +184,6 @@ const toProduct = (row: ProductRow): Product => ({
   highlights: row.highlights,
   bogoEnabled: row.bogoEnabled,
   reviewsEnabled: row.reviewsEnabled,
-  upiDiscountPercent: row.upiDiscountPercent,
-  upiDiscountUpTo: row.upiDiscountUpTo ?? null,
   codEnabled: row.codEnabled,
   upiEnabled: row.upiEnabled,
   bundles: row.bundles ?? [],
@@ -193,6 +192,8 @@ const toProduct = (row: ProductRow): Product => ({
   sizes: row.sizes ?? [],
   digitalAssets: row.digitalAssets ?? [],
   digitalDownloadLimit: row.digitalDownloadLimit ?? 0,
+  previewImages: row.previewImages ?? [],
+  previewPageCount: row.previewPageCount ?? 0,
 });
 
 export const toOrder = (row: OrderRow): Order => ({
@@ -256,6 +257,8 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS product_type text NOT NULL DEFAULT 'physical'`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS digital_assets jsonb NOT NULL DEFAULT '[]'::jsonb`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS digital_download_limit integer NOT NULL DEFAULT 0`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS preview_images text[] NOT NULL DEFAULT ARRAY[]::text[]`);
+    await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS preview_page_count integer NOT NULL DEFAULT 0`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS bogo_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS reviews_enabled boolean NOT NULL DEFAULT true`);
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS upi_discount_percent real NOT NULL DEFAULT 1.5`);
@@ -329,6 +332,24 @@ router.get("/products", async (_req, res) => {
   res.json(rows.map(toProduct));
 });
 
+router.get("/products/:productId/preview/:index", async (req, res) => {
+  const index = Number(req.params.index);
+  if (!Number.isInteger(index) || index < 0) {
+    res.status(404).json({ error: "Preview page not found" });
+    return;
+  }
+  const [product] = await db.select({
+    previewImages: productsTable.previewImages,
+    previewPageCount: productsTable.previewPageCount,
+  }).from(productsTable).where(eq(productsTable.id, req.params.productId));
+  const key = product?.previewImages?.[index];
+  if (!key || index >= (product.previewPageCount ?? 0) || !key.startsWith("previews/")) {
+    res.status(404).json({ error: "Preview page not found" });
+    return;
+  }
+  res.redirect(302, await supabaseSignedDownloadUrl(key, 3600, false));
+});
+
 /** Each bundle must be for a different quantity. */
 const hasDuplicateBundles = (bundles?: { quantity: number }[]) =>
   !!bundles && new Set(bundles.map((item) => item.quantity)).size !== bundles.length;
@@ -340,6 +361,14 @@ const hasInvalidOptions = (values?: string[]) =>
 const hasMismatchedColorImages = (colors?: string[], images?: string[]) =>
   (colors !== undefined || images !== undefined) &&
   (colors?.length ?? 0) !== (images?.length ?? 0);
+const hasInvalidPreviewPages = (images: string[] | undefined, count: number | undefined, productType?: string) =>
+  (productType === "physical" && ((images?.length ?? 0) > 0 || (count ?? 0) > 0)) ||
+  (images !== undefined && (
+    images.length > 30 ||
+    images.some((key) => !key.startsWith("previews/") || key.includes("..") || key.length > 500) ||
+    new Set(images).size !== images.length
+  )) ||
+  (count !== undefined && (!Number.isInteger(count) || count < 0 || count > 30 || count > (images?.length ?? 0)));
 
 router.post("/products", requireAdminAuth, async (req, res) => {
   const parsed = CreateProductBody.safeParse(req.body);
@@ -359,6 +388,10 @@ router.post("/products", requireAdminAuth, async (req, res) => {
   }
   if (hasMismatchedColorImages(parsed.data.colors, parsed.data.colorImages)) {
     res.status(400).json({ error: "Each color must have one matching swatch image" });
+    return;
+  }
+  if (hasInvalidPreviewPages(parsed.data.previewImages, parsed.data.previewPageCount, parsed.data.productType ?? "physical")) {
+    res.status(400).json({ error: "Free preview pages must be digital-product images you uploaded, and the page count cannot exceed the uploaded images." });
     return;
   }
 
@@ -398,10 +431,22 @@ router.patch("/products/:productId", requireAdminAuth, async (req, res) => {
     res.status(400).json({ error: "Each color must have one matching swatch image" });
     return;
   }
+  const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, params.data.productId));
+  if (!existing) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+  if (hasInvalidPreviewPages(
+    body.data.previewImages ?? existing.previewImages,
+    body.data.previewPageCount ?? existing.previewPageCount,
+    body.data.productType ?? existing.productType,
+  )) {
+    res.status(400).json({ error: "Free preview pages must be digital-product images you uploaded, and the page count cannot exceed the uploaded images." });
+    return;
+  }
   if (body.data.codEnabled === false || body.data.upiEnabled === false) {
-    const [existing] = await db.select().from(productsTable).where(eq(productsTable.id, params.data.productId));
-    const cod = body.data.codEnabled ?? existing?.codEnabled ?? true;
-    const upi = body.data.upiEnabled ?? existing?.upiEnabled ?? true;
+    const cod = body.data.codEnabled ?? existing.codEnabled ?? true;
+    const upi = body.data.upiEnabled ?? existing.upiEnabled ?? true;
     if (!cod && !upi) {
       res.status(400).json({ error: "Keep at least one payment method on (COD or UPI)." });
       return;
@@ -452,9 +497,7 @@ class OrderError extends Error {
     super(message);
   }
 }
-const UPI_MAX_OFFSET_PAISE = 99;
-// An exact amount stays reserved this long after the order was placed (payment window + grace + quarantine),
-// so a late payment can never be mistaken for somebody else's order.
+const UPI_FALLBACK_OFFSET_PAISE = 100;
 const UPI_AMOUNT_HOLD_MS = 40 * 60_000;
 const TXN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newTransactionId = () => "BD" + Array.from(randomBytes(10), (b) => TXN_ALPHABET[b % 32]).join("");
@@ -505,33 +548,35 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
           : product.stock > 0 ? `Only ${product.stock} unit(s) left in stock` : "This product is out of stock");
       }
 
-      // Price, discount and delivery date are decided by the server, not the browser.
+      // Price and delivery date are decided by the server, not the browser.
       const isUpi = (input.paymentMethod as string) === "UPI";
       const bundle = (product.bundles ?? []).find((item) => item.quantity === input.quantity);
       const subtotal = bundle ? bundle.price : product.price * input.quantity;
-      let total = subtotal - (isUpi ? Math.round(subtotal * (product.upiDiscountPercent / 100)) : 0);
+      let total = isUpi ? Math.round(subtotal) : subtotal;
       const now = new Date();
 
       let payablePaise: number | null = null;
       if (isUpi) {
         const basePaise = Math.round(total * 100);
-        payablePaise = basePaise;
-        if (basePaise > 200) {
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`upi-amount:${basePaise}`}))`);
-          const taken = await tx
-            .select({ paise: ordersTable.payablePaise })
-            .from(ordersTable)
-            .where(and(
-              eq(ordersTable.paymentMethod, "UPI"),
-              gte(ordersTable.payablePaise, basePaise - UPI_MAX_OFFSET_PAISE),
-              lte(ordersTable.payablePaise, basePaise - 1),
-              gt(ordersTable.createdAt, new Date(now.getTime() - UPI_AMOUNT_HOLD_MS)),
-            ));
-          const used = new Set(taken.map((row) => row.paise));
-          const free: number[] = [];
-          for (let offset = 1; offset <= UPI_MAX_OFFSET_PAISE; offset++) if (!used.has(basePaise - offset)) free.push(offset);
-          if (!free.length) throw new OrderError(409, "Too many payments in progress right now. Please try again in a few minutes.");
-          payablePaise = basePaise - free[Math.floor(Math.random() * free.length)];
+        if (basePaise <= 0) throw new OrderError(400, "UPI payment requires a price of at least ₹1.");
+        const amounts = basePaise > UPI_FALLBACK_OFFSET_PAISE
+          ? [basePaise, basePaise - UPI_FALLBACK_OFFSET_PAISE]
+          : [basePaise];
+        for (const amount of [...amounts].sort((a, b) => a - b)) {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`upi-amount:${amount}`}))`);
+        }
+        const taken = await tx
+          .select({ paise: ordersTable.payablePaise })
+          .from(ordersTable)
+          .where(and(
+            eq(ordersTable.paymentMethod, "UPI"),
+            inArray(ordersTable.payablePaise, amounts),
+            gt(ordersTable.createdAt, new Date(now.getTime() - UPI_AMOUNT_HOLD_MS)),
+          ));
+        const used = new Set(taken.map((row) => row.paise));
+        payablePaise = amounts.find((amount) => !used.has(amount)) ?? null;
+        if (payablePaise === null) {
+          throw new OrderError(409, "Both payment amounts are in use. Please try again in a few minutes.");
         }
         total = payablePaise / 100;
       }

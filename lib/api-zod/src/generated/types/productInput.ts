@@ -38,8 +38,6 @@ export interface ProductInput {
   highlights: string[];
   bogoEnabled?: boolean;
   reviewsEnabled?: boolean;
-  upiDiscountPercent?: number;
-  upiDiscountUpTo?: number | null;
   codEnabled?: boolean;
   upiEnabled?: boolean;
   bundles?: Bundle[];
@@ -48,4 +46,6 @@ export interface ProductInput {
   sizes?: string[];
   digitalAssets?: DigitalAssetInput[];
   digitalDownloadLimit?: number;
+  previewImages?: string[];
+  previewPageCount?: number;
 }

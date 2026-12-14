@@ -4,6 +4,7 @@ import { Route, Switch, useLocation, Router as WouterRouter } from "wouter";
 import {
   ArrowRight,
   BarChart3,
+  BookOpen,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -17,7 +18,6 @@ import {
   Menu,
   Package,
   Pencil,
-  Percent,
   RotateCcw,
   Plus,
   Printer,
@@ -211,6 +211,36 @@ function ProductGallery({ product }: { product: Product }) {
   );
 }
 
+function DigitalPreviewGallery({ product, onBuy }: { product: Product; onBuy: () => void }) {
+  const pages = product.previewImages.slice(0, product.previewPageCount);
+  const [active, setActive] = useState(0);
+  const touchStartX = useRef(0);
+  if (!pages.length) return null;
+  const goTo = (index: number) => setActive(((index % pages.length) + pages.length) % pages.length);
+  const onTouchStart = (event: TouchEvent) => { touchStartX.current = event.touches[0].clientX; };
+  const onTouchEnd = (event: TouchEvent) => {
+    const deltaX = event.changedTouches[0].clientX - touchStartX.current;
+    if (Math.abs(deltaX) < 40) return;
+    goTo(active + (deltaX < 0 ? 1 : -1));
+  };
+  return (
+    <section className="sf-book-preview" aria-label="Free book preview">
+      <div className="sf-book-preview-copy"><span><BookOpen size={16} /> FREE PREVIEW</span><strong>Read a few pages before you buy</strong><small>Page {active + 1} of {pages.length}</small></div>
+      <div className="sf-book-preview-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+        <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${active}`} alt={`${product.name}, free preview page ${active + 1}`} />
+        {pages.length > 1 && <>
+          <button type="button" className="sf-book-preview-arrow prev" onClick={() => goTo(active - 1)} aria-label="Previous preview page"><ChevronLeft size={19} /></button>
+          <button type="button" className="sf-book-preview-arrow next" onClick={() => goTo(active + 1)} aria-label="Next preview page"><ChevronRight size={19} /></button>
+        </>}
+      </div>
+      {pages.length > 1 && <div className="sf-book-preview-pages" aria-label="Choose a preview page">{pages.map((_, index) =>
+        <button type="button" key={index} className={index === active ? "active" : ""} onClick={() => setActive(index)} aria-label={`Show preview page ${index + 1}`} aria-pressed={index === active}>Page {index + 1}</button>,
+      )}</div>}
+      <button type="button" className="sf-book-preview-buy" onClick={onBuy}>Buy the full e-book · {money(product.price)} <ArrowRight size={17} /></button>
+    </section>
+  );
+}
+
 type InvoiceData = {
   number: string | null;
   date: Date;
@@ -224,22 +254,10 @@ type InvoiceData = {
   freeQuantity: number; // Buy 1 Get 1 free units (0 when the product has no offer)
   bogo: boolean; // does this product have the offer
   subtotal: number;
-  discount: number;
-  upiPercent: number; // the product's UPI discount, for the invoice label
-  rounding?: number; // UPI: unique paise taken off so the payment can be recognised
+  amountAdjustment?: number;
   total: number;
   payment: OrderInputPaymentMethod;
   deliveryDate: string | Date;
-};
-
-/** 1.5 -> "1.5", 5 -> "5" */
-const fmtPct = (value: number) => String(Math.round(value * 100) / 100);
-/** UPI discount for a product: what is really given, and the text shown on the store ("5% off" or "Up to 8% off"). */
-const upiOffer = (product: Product) => {
-  const actual = product.upiDiscountPercent ?? 0;
-  const upTo = product.upiDiscountUpTo != null && product.upiDiscountUpTo > actual ? product.upiDiscountUpTo : null;
-  const shown = upTo ?? actual;
-  return { actual, active: product.upiEnabled !== false && (actual > 0 || !!upTo), shown, short: `${upTo ? "Up to " : ""}${fmtPct(shown)}% off`, extra: `${upTo ? "Up to " : "Extra "}${fmtPct(shown)}% off` };
 };
 
 /** Which payment methods this product accepts, and the words for them. */
@@ -298,8 +316,7 @@ function InvoiceCard({ d }: { d: InvoiceData }) {
       </div>
       <dl className="invoice-totals">
         <div><dt>Subtotal</dt><dd>{money(d.subtotal)}</dd></div>
-        {d.discount > 0 && <div className="save"><dt>UPI discount ({fmtPct(d.upiPercent)}%)</dt><dd>−{money(d.discount)}</dd></div>}
-        {(d.rounding ?? 0) > 0 && <div className="save"><dt>UPI exact-amount adjustment</dt><dd>−{money(d.rounding!)}</dd></div>}
+        {(d.amountAdjustment ?? 0) > 0 && <div><dt>UPI amount adjustment</dt><dd>−{money(d.amountAdjustment!)}</dd></div>}
         <div><dt>Delivery</dt><dd className="free">Free</dd></div>
         <div className="grand"><dt>Total payable</dt><dd>{money(d.total)}</dd></div>
       </dl>
@@ -340,7 +357,6 @@ function PurchaseModal({
   const [upiOpen, setUpiOpen] = useState(!!restored);
   const [expiredNotice, setExpiredNotice] = useState(false);
   const [downloadError, setDownloadError] = useState("");
-  const [justSelected, setJustSelected] = useState<OrderInputPaymentMethod | null>(null);
   const modalRef = useRef<HTMLDivElement>(null);
   const createOrder = useCreateOrder({ request: { headers: deviceHeaders() } });
   const trackEvent = useTrackAnalyticsEvent();
@@ -349,29 +365,14 @@ function PurchaseModal({
   const subtotal = product.bundles?.find((bundle) => bundle.quantity === quantity)?.price ?? product.price * quantity;
   const freeQuantity = isDigital ? 0 : (product.bogoEnabled ? quantity : 0); // Buy 1 Get 1: one free unit for every unit bought
   const maxQuantity = isDigital ? 1 : Math.max(1, product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock);
-  const offer = upiOffer(product);
-  const upiDiscount = isUpi ? Math.round(subtotal * (offer.actual / 100)) : 0; // the percent the admin set for this product
-  const total = subtotal - upiDiscount;
+  const total = isUpi ? Math.round(subtotal) : subtotal;
   const deliveryDate = getDeliveryDate(isUpi ? 5 : 10);
 
   useEffect(() => {
     modalRef.current?.scrollTo({ top: 0 });
   }, [step, confirmed]);
 
-  // Plays the "offers unlocked" sequence each time UPI gets selected
-  const [unlock, setUnlock] = useState(0);
-  const [unlocking, setUnlocking] = useState(false);
-  const selectPayment = (method: OrderInputPaymentMethod) => {
-    if (method === OrderInputPaymentMethod.UPI && payment !== OrderInputPaymentMethod.UPI) {
-      setUnlock((n) => n + 1);
-      setUnlocking(true);
-      window.setTimeout(() => setUnlocking(false), 2800);
-      try { navigator.vibrate?.([14, 40, 22]); } catch { /* not supported */ }
-    }
-    setPayment(method);
-    setJustSelected(method);
-    window.setTimeout(() => setJustSelected((current) => (current === method ? null : current)), 650);
-  };
+  const selectPayment = (method: OrderInputPaymentMethod) => setPayment(method);
 
   const goToPayment = (event: FormEvent) => {
     event.preventDefault();
@@ -442,20 +443,17 @@ function PurchaseModal({
         quantity: confirmed.quantity,
         freeQuantity: confirmed.freeQuantity ?? 0,
         bogo: (confirmed.freeQuantity ?? 0) > 0,
-        subtotal: product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity,
-        ...(() => {
-          const gross = product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity;
-          const isUpiOrder = confirmed.paymentMethod === OrderInputPaymentMethod.UPI;
-          const discount = isUpiOrder ? Math.round(gross * (offer.actual / 100)) : Math.max(0, gross - confirmed.total);
-          const rounding = Math.max(0, Math.round((gross - discount - confirmed.total) * 100) / 100);
-          return { discount, rounding };
-        })(),
+        subtotal: confirmed.paymentMethod === OrderInputPaymentMethod.UPI
+          ? Math.round(product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity)
+          : product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity,
+        amountAdjustment: confirmed.paymentMethod === OrderInputPaymentMethod.UPI
+          ? Math.max(0, Math.round(product.bundles?.find((bundle) => bundle.quantity === confirmed.quantity)?.price ?? product.price * confirmed.quantity) - confirmed.total)
+          : undefined,
         total: confirmed.total,
-        upiPercent: offer.actual,
         payment: confirmed.paymentMethod as OrderInputPaymentMethod,
         deliveryDate: confirmed.deliveryDate,
       }
-    : { number: null, date: new Date(), name, contact, address, product, color: selectedColor || null, size: selectedSize || null, quantity, freeQuantity, bogo: product.bogoEnabled, subtotal, discount: upiDiscount, upiPercent: offer.actual, total, payment, deliveryDate };
+    : { number: null, date: new Date(), name, contact, address, product, color: selectedColor || null, size: selectedSize || null, quantity, freeQuantity, bogo: product.bogoEnabled, subtotal: isUpi ? Math.round(subtotal) : subtotal, total, payment, deliveryDate };
   const confirmedUpi = confirmed?.paymentMethod === OrderInputPaymentMethod.UPI;
 
   return (
@@ -493,7 +491,7 @@ function PurchaseModal({
               <div className="digital-confirmed">
                 <div><Download size={18} /><span><strong>Digital download ready</strong><small>Access is available from this device</small></span></div>
                 {product.digitalAssets?.map((asset, index) => (
-                  <button key={`${asset.key}-${index}`} type="button" className="secondary-button" onClick={async () => {
+                  <button key={`${asset.key}-${index}`} type="button" className="digital-download-action" onClick={async () => {
                     try {
                       const result = await customFetch<{ url: string }>(`/api/my/orders/${encodeURIComponent(confirmed.id)}/digital/${index}`, { headers: deviceHeaders() });
                       window.location.href = result.url;
@@ -505,15 +503,6 @@ function PurchaseModal({
               </div>
             )}
             {downloadError && <p className="form-error">{downloadError}</p>}
-
-            {confirmedUpi && (
-              <div className="success-offers">
-                <span className="success-offers-title">Offers you unlocked</span>
-                {invoice.discount > 0 && <div className="success-offer-row"><Percent size={14} /><span>{fmtPct(offer.actual)}% UPI discount applied</span><strong>−{money(invoice.discount)}</strong></div>}
-                <div className="success-offer-row"><Truck size={14} /><span>Fast-track delivery</span><strong>5 days</strong></div>
-                <div className="success-offer-row"><Gift size={14} /><span>Cashback credited soon</span><strong>₹50</strong></div>
-              </div>
-            )}
 
             <InvoiceCard d={invoice} />
 
@@ -586,45 +575,12 @@ function PurchaseModal({
 
             <span className="field-label pay-label">Payment method</span>
             <div className="payment-options">
-              {!isDigital && product.codEnabled !== false && <button type="button" className={`payment-option ${payment === OrderInputPaymentMethod.COD ? "selected" : ""} ${justSelected === OrderInputPaymentMethod.COD ? "just-selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.COD)}>
+              {!isDigital && product.codEnabled !== false && <button type="button" className={`payment-option ${payment === OrderInputPaymentMethod.COD ? "selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.COD)}>
                 <span className="payment-icon"><Package size={17} /></span><span><strong>Cash on delivery</strong><small>Pay when your order arrives</small></span>{payment === OrderInputPaymentMethod.COD && <Check size={17} className="payment-check" />}
               </button>}
-              {product.upiEnabled !== false && <div className={`upi-card-wrap ${payment === OrderInputPaymentMethod.UPI ? "is-unlocked" : "is-locked"} ${unlocking ? "unlocking" : ""}`}>
-                <div className="upi-offer-strip">
-                  {[
-                    ...(offer.active ? [{ Icon: Percent, label: offer.short }] : []),
-                    { Icon: Truck, label: "5-day delivery" },
-                    { Icon: Gift, label: "₹50 cashback" },
-                  ].map(({ Icon, label }, i) => (
-                    <span className="upi-offer-chip" key={label} style={{ "--i": i } as CSSProperties}>
-                      {payment === OrderInputPaymentMethod.UPI ? <Icon size={11} /> : <LockKeyhole size={10} />} {label}
-                    </span>
-                  ))}
-                </div>
-                <button type="button" className={`payment-option upi-option ${payment === OrderInputPaymentMethod.UPI ? "selected" : ""} ${justSelected === OrderInputPaymentMethod.UPI ? "just-selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.UPI)}>
-                  <span className="payment-icon upi"><PayIcon brand="upi" size={24} /></span><span><strong>UPI payment</strong><small>Pay now — unlock the offers above</small></span>{payment === OrderInputPaymentMethod.UPI && <Check size={17} className="payment-check" />}
-                </button>
-                {unlocking && (
-                  <div key={unlock} className="unlock-fx" aria-hidden="true">
-                    {Array.from({ length: 18 }, (_, i) => (
-                      <i
-                        key={i}
-                        style={{
-                          "--x": `${(i * 37) % 88 + 5}%`,
-                          "--s": `${10 + ((i * 5) % 9)}px`,
-                          "--dl": `${(i * 0.085).toFixed(2)}s`,
-                          "--dur": `${(1.1 + (i % 4) * 0.2).toFixed(2)}s`,
-                          "--fall": `${64 + ((i * 13) % 46)}px`,
-                          "--rot": `${(i % 2 ? 1 : -1) * (80 + ((i * 29) % 140))}deg`,
-                        } as CSSProperties}
-                      />
-                    ))}
-                  </div>
-                )}
-                {unlocking && (
-                  <div key={`t${unlock}`} className="offer-toast"><Sparkles size={13} fill="currentColor" /> {offer.active ? 3 : 2} offers unlocked</div>
-                )}
-              </div>}
+              {product.upiEnabled !== false && <button type="button" className={`payment-option upi-option ${payment === OrderInputPaymentMethod.UPI ? "selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.UPI)}>
+                <span className="payment-icon upi"><PayIcon brand="upi" size={24} /></span><span><strong>UPI payment</strong><small>Pay securely with any UPI app</small></span>{payment === OrderInputPaymentMethod.UPI && <Check size={17} className="payment-check" />}
+              </button>}
             </div>
 
             <div className="pay-actions">
@@ -734,7 +690,6 @@ function ProductPage() {
       <div className="sf-topline">
         <span>{isDigitalProduct ? <><Download size={14} /> Instant digital delivery</> : <><Truck size={14} /> Free delivery on every order</>}</span>
         {!isDigitalProduct && <span><RotateCcw size={14} /> 7-day returns</span>}
-        {upiOffer(product).active && <span><Percent size={14} /> {upiOffer(product).extra} when you pay with UPI</span>}
       </div>
       <AppHeader />
       <main className="sf-main">
@@ -778,7 +733,6 @@ function ProductPage() {
               <ul>
                 {isDigitalProduct && <li><Download size={16} /><span><strong>Instant download</strong> after payment</span></li>}
                 {!isDigitalProduct && product.bogoEnabled && <li><Gift size={16} /><span><strong>Buy 1, get 1 free</strong> on this product</span></li>}
-                {upiOffer(product).active && <li><Percent size={16} /><span><strong>{upiOffer(product).extra}</strong> when you pay with UPI</span></li>}
                 {!isDigitalProduct && <li><Truck size={16} /><span><strong>Free delivery</strong> on every order</span></li>}
               </ul>
             </div>
@@ -820,6 +774,8 @@ function ProductPage() {
             </ul>
           </section>
         </div>
+
+        {isDigitalProduct && <DigitalPreviewGallery product={product} onBuy={openCheckout} />}
 
         <section className="sf-section" id="why-love-it">
           <div className="sf-story">
@@ -878,7 +834,7 @@ function ProductPage() {
             </details>
             <details>
               <summary>Which payment methods can I use?<ChevronRight size={16} /></summary>
-              <p>{!modes.upi ? "This product is sold with cash on delivery: pay when your order arrives." : `Pay with any UPI app (PhonePe, Google Pay, Paytm and more)${upiOffer(product).active ? ` and get ${upiOffer(product).extra.toLowerCase()}` : ""}${modes.cod ? ", or choose cash on delivery." : "."}`}</p>
+              <p>{!modes.upi ? "This product is sold with cash on delivery: pay when your order arrives." : `Pay with any UPI app (PhonePe, Google Pay, Paytm and more)${modes.cod ? ", or choose cash on delivery." : "."}`}</p>
             </details>
             </div>
           </div>

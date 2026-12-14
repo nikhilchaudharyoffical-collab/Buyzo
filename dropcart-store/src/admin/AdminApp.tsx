@@ -11,6 +11,7 @@ import {
   Camera,
   Check,
   ChevronDown,
+  ChevronUp,
   CircleDollarSign,
   Copy,
   Clock3,
@@ -123,7 +124,7 @@ type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "re
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
 type ColorDraft = { name: string; image: string };
 type DigitalAssetDraft = { name: string; key: string; instructions: string; uploading?: boolean };
-type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "digitalAssets" | "upiDiscountPercent" | "upiDiscountUpTo" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; productType: "physical" | "digital"; upiDiscountPercent: string; upiDiscountUpTo: string; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string; digitalAssets: DigitalAssetDraft[]; digitalDownloadLimit: string };
+type ProductDraft = Omit<ProductForm, ProductNumericField | "bundles" | "colors" | "colorImages" | "sizes" | "digitalAssets" | "previewImages" | "previewPageCount" | "codEnabled" | "upiEnabled"> & Record<ProductNumericField, string> & { bogoEnabled: boolean; reviewsEnabled: boolean; codEnabled: boolean; upiEnabled: boolean; productType: "physical" | "digital"; bundles: BundleDraft[]; colors: ColorDraft[]; sizesText: string; digitalAssets: DigitalAssetDraft[]; digitalDownloadLimit: string; previewImages: string[]; previewPageCount: string };
 
 const palette = ["#c2500f", "#ff8f4a", "#4664a8", "#137a52", "#9a8c82"];
 const currency = (amount: number) => `₹${amount.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
@@ -657,6 +658,7 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   const [form, setForm] = useState<ProductDraft | null>(null);
   const [editingId, setEditingId] = useState<string>();
   const [formError, setFormError] = useState("");
+  const [previewUploading, setPreviewUploading] = useState(false);
   const startEdit = (product?: Product) => {
     setEditingId(product?.id);
     setForm({
@@ -675,13 +677,13 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       reviewsEnabled: product?.reviewsEnabled ?? true,
       codEnabled: product?.codEnabled ?? true,
       upiEnabled: product?.upiEnabled ?? true,
-      upiDiscountPercent: String(product?.upiDiscountPercent ?? 1.5),
-      upiDiscountUpTo: product?.upiDiscountUpTo == null ? "" : String(product.upiDiscountUpTo),
       bundles: (product?.bundles ?? []).map((bundle) => ({ quantity: String(bundle.quantity), price: String(bundle.price), label: bundle.label ?? "", badge: bundle.badge ?? "" })),
       colors: (product?.colors ?? []).map((name, index) => ({ name, image: product?.colorImages?.[index] ?? "" })),
       sizesText: (product?.sizes ?? []).join("\n"),
       digitalAssets: (product?.digitalAssets ?? []).map((asset) => ({ name: asset.name, key: asset.key, instructions: asset.instructions ?? "" })),
       digitalDownloadLimit: String(product?.digitalDownloadLimit ?? 0),
+      previewImages: [...(product?.previewImages ?? [])],
+      previewPageCount: String(product?.previewPageCount ?? 0),
     });
     setFormError("");
   };
@@ -704,6 +706,11 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       const limit = Number(form.digitalDownloadLimit);
       if (!Number.isInteger(limit) || limit < 0 || limit > 1000) {
         setFormError("Download limit must be 0 (unlimited) or a whole number up to 1000.");
+        return;
+      }
+      const previewCount = Number(form.previewPageCount);
+      if (!Number.isInteger(previewCount) || previewCount < 0 || previewCount > form.previewImages.length) {
+        setFormError("Free preview pages must be a whole number no greater than the uploaded page images.");
         return;
       }
     }
@@ -758,8 +765,6 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
         compareAtPrice: Number(form.compareAtPrice),
         rating: Number(form.rating),
         reviewCount: Number(form.reviewCount),
-        upiDiscountPercent: Number(form.upiDiscountPercent),
-        upiDiscountUpTo: form.upiDiscountUpTo.trim() === "" ? null : Number(form.upiDiscountUpTo),
         stock: form.productType === "digital" ? 0 : Number(form.stock),
         bogoEnabled: form.productType === "digital" ? false : form.bogoEnabled,
         codEnabled: form.productType === "digital" ? false : form.codEnabled,
@@ -772,6 +777,8 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
           ? form.digitalAssets.map((asset) => ({ name: asset.name.trim(), key: asset.key, ...(asset.instructions.trim() ? { instructions: asset.instructions.trim() } : {}) }))
           : [],
         digitalDownloadLimit: form.productType === "digital" ? Number(form.digitalDownloadLimit) : 0,
+        previewImages: form.productType === "digital" ? form.previewImages : [],
+        previewPageCount: form.productType === "digital" ? Number(form.previewPageCount) : 0,
         images,
         highlights: form.highlights.map((item) => item.trim()).filter(Boolean),
       } });
@@ -812,6 +819,48 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       setFormError(error instanceof Error ? error.message : "Could not upload digital file");
     }
   };
+  const uploadPreviewImages = async (files: FileList | null) => {
+    if (!files?.length) return;
+    const selected = Array.from(files);
+    if (selected.length + (form?.previewImages.length ?? 0) > 30) {
+      setFormError("Upload up to 30 preview page images per product.");
+      return;
+    }
+    setPreviewUploading(true);
+    try {
+      for (const file of selected) {
+        const contentType = file.type.toLowerCase();
+        if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+          throw new Error("Preview pages must be JPG, PNG, or WebP images.");
+        }
+        const prepared = await request<{ key: string; uploadUrl: string }>("/api/admin/preview-upload", {
+          method: "POST",
+          body: JSON.stringify({ filename: file.name, contentType, fileSize: file.size }),
+        });
+        const uploaded = await fetch(prepared.uploadUrl, { method: "PUT", headers: { "Content-Type": contentType }, body: file });
+        if (!uploaded.ok) throw new Error(`Preview image upload failed (${uploaded.status})`);
+        setForm((current) => current && ({ ...current, previewImages: [...current.previewImages, prepared.key] }));
+      }
+      setFormError("");
+    } catch (error) {
+      setFormError(error instanceof Error ? error.message : "Could not upload preview images");
+    } finally {
+      setPreviewUploading(false);
+    }
+  };
+  const movePreviewImage = (index: number, direction: -1 | 1) => setForm((current) => {
+    if (!current) return current;
+    const target = index + direction;
+    if (target < 0 || target >= current.previewImages.length) return current;
+    const previewImages = [...current.previewImages];
+    [previewImages[index], previewImages[target]] = [previewImages[target], previewImages[index]];
+    return { ...current, previewImages };
+  });
+  const removePreviewImage = (index: number) => setForm((current) => current && ({
+    ...current,
+    previewImages: current.previewImages.filter((_, itemIndex) => itemIndex !== index),
+    previewPageCount: String(Math.min(Number(current.previewPageCount), current.previewImages.length - 1)),
+  }));
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed live. Product and bundle prices are stored in INR (₹).</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
     {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
@@ -852,6 +901,19 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
           ))}
           {!form.digitalAssets.length && <p className="bd-digital-empty">No digital files yet. Add one or more files for this product.</p>}
           <div className="bd-form-grid"><label>Download limit<input type="number" min="0" max="1000" step="1" value={form.digitalDownloadLimit} onChange={(event) => setForm({ ...form, digitalDownloadLimit: event.target.value })} /><small>0 means unlimited downloads.</small></label></div>
+          <section className="bd-preview-editor">
+            <header><div><strong>Free book preview</strong><small>Upload page images in reading order. Only the selected first pages are shown publicly.</small></div>
+              <label className="bd-button secondary compact"><ImagePlus size={14} /> {previewUploading ? "Uploading..." : "Add page images"}
+                <input type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={previewUploading || form.previewImages.length >= 30} onChange={(event) => { void uploadPreviewImages(event.target.files); event.target.value = ""; }} />
+              </label>
+            </header>
+            <label className="bd-preview-count">Free pages to show<input type="number" min="0" max={form.previewImages.length} step="1" value={form.previewPageCount} onChange={(event) => setForm({ ...form, previewPageCount: event.target.value })} /><small>Choose 0 to hide the preview, or up to {form.previewImages.length} uploaded page images.</small></label>
+            {form.previewImages.map((key, index) => <div className="bd-preview-page" key={key}>
+              <span><strong>Page image {index + 1}</strong><small>{key.split("/").pop()}</small></span>
+              <div><button type="button" className="bd-icon-button" onClick={() => movePreviewImage(index, -1)} disabled={index === 0} aria-label={`Move page ${index + 1} up`}><ChevronUp size={15} /></button><button type="button" className="bd-icon-button" onClick={() => movePreviewImage(index, 1)} disabled={index === form.previewImages.length - 1} aria-label={`Move page ${index + 1} down`}><ChevronDown size={15} /></button><button type="button" className="bd-icon-button subtle-danger" onClick={() => removePreviewImage(index)} aria-label={`Remove page image ${index + 1}`}><Trash2 size={15} /></button></div>
+            </div>)}
+            {!form.previewImages.length && <p className="bd-digital-empty">No page images uploaded. Add JPG, PNG, or WebP page images to offer a preview.</p>}
+          </section>
         </section>
       )}
       <div className="bd-form-grid"><label>Name<input required value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} /></label><label>Category<input required value={form.category} onChange={(event) => setForm({ ...form, category: event.target.value })} /></label><label>Price<input required type="number" min="0" step="0.01" placeholder="e.g. 39.99" value={form.price} onChange={(event) => setForm({ ...form, price: event.target.value })} /></label><label>Compare-at price<input required type="number" min="0" step="0.01" placeholder="e.g. 69.99" value={form.compareAtPrice} onChange={(event) => setForm({ ...form, compareAtPrice: event.target.value })} /></label>{form.productType === "physical" && <label>Available stock<input required type="number" min="0" step="1" placeholder="e.g. 25" value={form.stock} onChange={(event) => setForm({ ...form, stock: event.target.value })} /></label>}<label>Rating<input required type="number" min="0" max="5" step="0.1" placeholder="0 to 5" value={form.rating} onChange={(event) => setForm({ ...form, rating: event.target.value })} /></label><label>Review count<input required type="number" min="0" step="1" placeholder="e.g. 0" value={form.reviewCount} onChange={(event) => setForm({ ...form, reviewCount: event.target.value })} /></label></div>

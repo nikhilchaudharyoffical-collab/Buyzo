@@ -33,7 +33,7 @@ export const productsTable = pgTable("products", {
   bogoEnabled: boolean("bogo_enabled").notNull().default(true),
   // Customers can leave a review for this product (the store-wide switch must be on too).
   reviewsEnabled: boolean("reviews_enabled").notNull().default(true),
-  // Percent taken off when the customer pays by UPI.
+  // Legacy UPI discount columns; checkout no longer applies UPI discounts.
   upiDiscountPercent: real("upi_discount_percent").notNull().default(1.5),
   upiDiscountUpTo: real("upi_discount_up_to"),
   // Which payment methods this product accepts.
@@ -46,6 +46,8 @@ export const productsTable = pgTable("products", {
   sizes: text("sizes").array().notNull().default([]),
   digitalAssets: jsonb("digital_assets").$type<{ name: string; key: string; instructions?: string }[]>().notNull().default([]),
   digitalDownloadLimit: integer("digital_download_limit").notNull().default(0),
+  previewImages: text("preview_images").array().notNull().default([]),
+  previewPageCount: integer("preview_page_count").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })
     .defaultNow()
     .notNull(),
@@ -74,7 +76,7 @@ export const ordersTable = pgTable("orders", {
   digitalDownloadLimit: integer("digital_download_limit"),
   // Payment reference that travels in the UPI note (UPI orders only). Separate from the order ID.
   transactionId: text("transaction_id"),
-  // UPI orders: exact amount in paise the customer must pay (total minus a unique 1-99 paise offset).
+  // UPI orders: the exact whole-rupee amount in paise to match (product price or ₹1 less).
   payablePaise: integer("payable_paise"),
   // Set when a matching "Received" notification arrives (or an admin assigns one by hand).
   paidAt: timestamp("paid_at", { withTimezone: true, mode: "date" }),

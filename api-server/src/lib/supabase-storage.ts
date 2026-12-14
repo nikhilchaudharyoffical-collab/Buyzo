@@ -68,7 +68,7 @@ export const supabaseSignedUploadUrl = async (key: string) => {
   return storageUrlFromResponse(result.url, config.baseUrl, config.storageUrl).toString();
 };
 
-export const supabaseSignedDownloadUrl = async (key: string, expiresIn = 3600) => {
+export const supabaseSignedDownloadUrl = async (key: string, expiresIn = 3600, download = true) => {
   const config = getConfig();
   const { result } = await postStorage<{ signedURL?: string; signedUrl?: string }>(
     config,
@@ -80,6 +80,6 @@ export const supabaseSignedDownloadUrl = async (key: string, expiresIn = 3600) =
     throw new Error("Supabase Storage did not return a signed download URL");
   }
   const url = storageUrlFromResponse(signedUrl, config.baseUrl, config.storageUrl);
-  url.searchParams.set("download", "");
+  if (download) url.searchParams.set("download", "");
   return url.toString();
 };
