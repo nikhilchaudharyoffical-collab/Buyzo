@@ -167,11 +167,16 @@ function BogoSticker({ className = "" }: { className?: string }) {
   );
 }
 
-function ProductGallery({ product }: { product: Product }) {
+function ProductGallery({ product, onBuy }: { product: Product; onBuy: () => void }) {
   const [active, setActive] = useState(0);
   const touchStartX = useState({ current: 0 })[0];
   const discountPercent = Math.round((1 - product.price / product.compareAtPrice) * 100);
-  const count = product.images.length;
+  const isDigital = product.productType === "digital";
+  const previewPages = isDigital ? product.previewImages.slice(0, product.previewPageCount) : [];
+  const count = product.images.length + previewPages.length + (isDigital ? 1 : 0);
+  const previewIndex = active - product.images.length;
+  const isPreview = isDigital && previewIndex >= 0 && previewIndex < previewPages.length;
+  const isBuySlide = isDigital && active === count - 1;
 
   const goTo = (index: number) => setActive(((index % count) + count) % count);
   const onTouchStart = (event: TouchEvent) => { touchStartX.current = event.touches[0].clientX; };
@@ -186,23 +191,44 @@ function ProductGallery({ product }: { product: Product }) {
       {count > 1 && (
         <div className="sf-thumbs" role="tablist" aria-label="Product photos">
           {product.images.map((image, index) => (
-            <button key={image + index} type="button" role="tab" aria-selected={active === index} aria-label={`Photo ${index + 1}`} className={active === index ? "active" : ""} onClick={() => setActive(index)}>
+            <button key={`photo-${image}-${index}`} type="button" role="tab" aria-selected={active === index} aria-label={`Photo ${index + 1}`} className={active === index ? "active" : ""} onClick={() => setActive(index)}>
               <img src={image} alt="" loading="lazy" />
             </button>
           ))}
+          {isDigital && previewPages.map((_, index) => (
+            <button key={`preview-thumb-${index}`} type="button" role="tab" aria-selected={active === product.images.length + index} aria-label={`Free preview page ${index + 1}`} className={active === product.images.length + index ? "active" : ""} onClick={() => setActive(product.images.length + index)}>
+              <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${index}`} alt="" loading="lazy" />
+            </button>
+          ))}
+          {isDigital && (
+            <button type="button" role="tab" aria-selected={isBuySlide} aria-label="Buy the full e-book" className={isBuySlide ? "active sf-thumb-buy" : "sf-thumb-buy"} onClick={() => setActive(count - 1)}>
+              <BookOpen size={18} /><span>Buy</span>
+            </button>
+          )}
         </div>
       )}
       <div className="sf-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <img src={product.images[active]} alt={`${product.name}, photo ${active + 1} of ${count}`} />
-        {discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
-        <span className="sf-new">Just dropped</span>
-        {product.bogoEnabled && <BogoBadge className="sf-bogo" />}
+        {isBuySlide ? (
+          <div className="sf-gallery-buy">
+            <span><LockKeyhole size={18} /> Full e-book</span>
+            <strong>Get the complete book</strong>
+            <small>Instant download after payment</small>
+            <button type="button" onClick={onBuy}>Buy now · {money(product.price)} <ArrowRight size={17} /></button>
+          </div>
+        ) : isPreview ? (
+          <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${previewIndex}`} alt={`${product.name}, free preview page ${previewIndex + 1}`} />
+        ) : (
+          <img src={product.images[active]} alt={`${product.name}, photo ${active + 1} of ${count}`} />
+        )}
+        {!isBuySlide && discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
+        {!isBuySlide && <span className="sf-new">{isPreview ? "Free preview" : "Just dropped"}</span>}
+        {!isBuySlide && product.bogoEnabled && <BogoBadge className="sf-bogo" />}
         {count > 1 && (
           <>
             <button type="button" className="sf-arrow prev" aria-label="Previous photo" onClick={() => goTo(active - 1)}><ChevronLeft size={20} /></button>
             <button type="button" className="sf-arrow next" aria-label="Next photo" onClick={() => goTo(active + 1)}><ChevronRight size={20} /></button>
             <div className="sf-dots" aria-hidden="true">
-              {product.images.map((image, index) => <i key={image + index} className={active === index ? "active" : ""} />)}
+              {Array.from({ length: count }, (_, index) => <i key={`dot-${index}`} className={active === index ? "active" : ""} />)}
             </div>
           </>
         )}
@@ -696,9 +722,7 @@ function ProductPage() {
         <nav className="sf-crumbs" aria-label="Breadcrumb"><span>Home</span><ChevronRight size={13} /><span>{product.category}</span><ChevronRight size={13} /><strong>{product.name}</strong></nav>
 
         <div className="sf-product">
-          <ProductGallery product={product} />
-
-          <section className="sf-buy" aria-label="Buy this product">
+          <aside className="sf-product-intro" aria-label="Product summary">
             <span className="sf-kicker">{product.category} · MADE FOR EVERY DAY</span>
             <h1>{product.name}</h1>
             {reviewData.summary.count > 0 && (
@@ -714,7 +738,12 @@ function ProductPage() {
               {discountPercent > 0 && <span>{discountPercent}% off</span>}
             </div>
             <p className="sf-tax">Approximate local display price · orders and payments are charged in INR ({money(product.price)}).</p>
+            {product.description && <p className="sf-product-description">{product.description}</p>}
+          </aside>
 
+          <ProductGallery product={product} onBuy={openCheckout} />
+
+          <section className="sf-buy" aria-label="Buy this product">
             {(product.colors?.length > 0 || product.sizes?.length > 0) && <div className={`sf-options${variantError ? " has-error" : ""}`}>
               {product.colors?.length > 0 && <fieldset><legend>Colour{selectedColor && ` · ${selectedColor}`}</legend><div className="sf-swatches">{product.colors.map((color, index) => <button key={color} type="button" className={selectedColor === color ? "selected" : ""} aria-label={`Select ${color}`} aria-pressed={selectedColor === color} onClick={() => { setSelectedColor(color); setVariantError(""); }} style={{ backgroundColor: ["#24221f", "#c89d73", "#a9b5b2", "#db885d"][index % 4], ...(product.colorImages?.[index] ? { backgroundImage: `url("${product.colorImages[index]}")` } : {}) }} />)}</div></fieldset>}
               {product.sizes?.length > 0 && <fieldset><legend>Size{selectedSize && ` · ${selectedSize}`}</legend><div className="sf-sizes">{product.sizes.map((size) => <button key={size} type="button" className={selectedSize === size ? "selected" : ""} aria-pressed={selectedSize === size} onClick={() => { setSelectedSize(size); setVariantError(""); }}>{size}</button>)}</div></fieldset>}
@@ -774,8 +803,6 @@ function ProductPage() {
             </ul>
           </section>
         </div>
-
-        {isDigitalProduct && <DigitalPreviewGallery product={product} onBuy={openCheckout} />}
 
         <section className="sf-section" id="why-love-it">
           <div className="sf-story">

@@ -710,7 +710,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 .sf-crumbs strong { color: var(--sf-ink); font-weight: 600; flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sf-crumbs svg { color: #a3a9b5; }
 
-.sf-product { display: grid; grid-template-columns: minmax(0, 1.08fr) minmax(0, 1fr); gap: 56px; align-items: start; }
+.sf-product { display: grid; grid-template-columns: minmax(220px, .78fr) minmax(360px, 1.32fr) minmax(250px, .82fr); gap: 24px; align-items: start; }
 
 /* gallery */
 .sf-gallery { position: sticky; top: 90px; display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 14px; align-items: start; }
@@ -818,6 +818,8 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 @media (max-width: 960px) {
   .sf-product { grid-template-columns: 1fr; gap: 28px; }
   .sf-gallery { position: static; }
+  .sf-product-intro { position: static; }
+  .sf-product-intro h1 { margin: 8px 0 0; max-width: 16ch; font: 800 clamp(34px, 8vw, 48px)/1.02 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -.04em; }
   .sf-nav { display: none; }
   .sf-about { grid-template-columns: 1fr; gap: 24px; }
 }
@@ -960,8 +962,15 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 .sf-thumbs { grid-row: 2; display: flex; gap: 10px; overflow-x: auto; padding: 2px 2px 4px; }
 .sf-thumbs button { width: 78px; height: 78px; flex: 0 0 78px; border-radius: 16px; opacity: .76; }
 .sf-thumbs button.active { border: 2px solid #ff8f4a; box-shadow: none; opacity: 1; }
+.sf-thumbs button.sf-thumb-buy { display: grid; place-items: center; align-content: center; gap: 2px; border: 0; background: #17120f; color: #fff; font-size: 11px; font-weight: 800; }
+.sf-thumbs button.sf-thumb-buy.active { border: 2px solid #ff8f4a; }
 .sf-stage { grid-row: 1; border: 0; border-radius: 28px; background: #f1e8df; }
 .sf-stage { aspect-ratio: 1 / 1; }
+.sf-gallery-buy { width: 100%; height: 100%; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 34px; text-align: center; background: radial-gradient(circle at 50% 20%, #fff4ec 0, #f5eee7 52%, #eadfd4 100%); }
+.sf-gallery-buy > span { display: inline-flex; align-items: center; gap: 7px; color: #c2500f; font-size: 12px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.sf-gallery-buy strong { max-width: 9ch; font: 800 clamp(38px, 4vw, 58px)/.95 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -.05em; }
+.sf-gallery-buy small { color: #6d635c; }
+.sf-gallery-buy button { min-height: 52px; margin-top: 10px; display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 22px; border: 0; border-radius: 999px; background: #ff8f4a; color: #17120f; font-weight: 800; }
 .sf-off { background: #17120f; border-radius: 999px; }
 .sf-arrow { width: 44px; height: 44px; box-shadow: 0 5px 18px rgba(23,18,15,.12); }
 .sf-dots { display: none; }
@@ -1082,12 +1091,22 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 .sf .purchase-modal { border: 1px solid #ece4dc; box-shadow: 0 28px 80px rgba(23,18,15,.2); }
 .sf .sf-sticky > div:first-child { min-width: 0; }
 .sf .sf-sticky small { white-space: nowrap; }
-@media (min-width: 961px) { .sf-product { grid-template-columns: minmax(0,1.1fr) minmax(0,1fr); gap: 56px; } .sf-gallery { top: 94px; } }
+@media (min-width: 961px) {
+  .sf-product { grid-template-columns: minmax(220px,.78fr) minmax(360px,1.32fr) minmax(250px,.82fr); gap: 24px; }
+  .sf-product-intro { position: sticky; top: 94px; }
+  .sf-product-intro h1 { margin: 10px 0 0; max-width: 11ch; font: 800 clamp(38px, 4vw, 58px)/.98 "Bricolage Grotesque", Inter, sans-serif; letter-spacing: -.04em; }
+  .sf-product-description { margin: 22px 0 0; color: #6d635c; font-size: 14px; line-height: 1.7; }
+  .sf-gallery { top: 94px; }
+  .sf-buy { min-width: 0; }
+}
 @media (max-width: 960px) { .sf-more-grid { grid-template-columns: repeat(4, minmax(0,1fr)); } }
 @media (max-width: 640px) {
   .sf { padding-bottom: 90px; }
   .sf-gallery { position: static; }
   .sf-stage { border-radius: 24px; }
+  .sf-gallery-buy { padding: 24px 18px; }
+  .sf-gallery-buy strong { font-size: clamp(34px, 12vw, 48px); }
+  .sf-gallery-buy button { width: min(100%, 260px); }
   .sf-buy h1 { font-size: clamp(36px, 11vw, 46px); }
   .sf-buy .sf-cta, .sf-buy .sf-cta-note { display: flex; }
   .sf-buy .sf-cta-note { display: flex; }
