@@ -167,16 +167,15 @@ function BogoSticker({ className = "" }: { className?: string }) {
   );
 }
 
-function ProductGallery({ product, onBuy }: { product: Product; onBuy: () => void }) {
+function ProductGallery({ product, onBuy, onPreview }: { product: Product; onBuy: () => void; onPreview: () => void }) {
   const [active, setActive] = useState(0);
   const touchStartX = useState({ current: 0 })[0];
   const discountPercent = Math.round((1 - product.price / product.compareAtPrice) * 100);
   const isDigital = product.productType === "digital";
   const previewPages = isDigital ? product.previewImages.slice(0, product.previewPageCount) : [];
-  const count = product.images.length + previewPages.length + (isDigital ? 1 : 0);
+  const count = product.images.length + previewPages.length;
   const previewIndex = active - product.images.length;
   const isPreview = isDigital && previewIndex >= 0 && previewIndex < previewPages.length;
-  const isBuySlide = isDigital && active === count - 1;
 
   const goTo = (index: number) => setActive(((index % count) + count) % count);
   const onTouchStart = (event: TouchEvent) => { touchStartX.current = event.touches[0].clientX; };
@@ -200,29 +199,16 @@ function ProductGallery({ product, onBuy }: { product: Product; onBuy: () => voi
               <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${index}`} alt="" loading="lazy" />
             </button>
           ))}
-          {isDigital && (
-            <button type="button" role="tab" aria-selected={isBuySlide} aria-label="Buy the full e-book" className={isBuySlide ? "active sf-thumb-buy" : "sf-thumb-buy"} onClick={() => setActive(count - 1)}>
-              <BookOpen size={18} /><span>Buy</span>
-            </button>
-          )}
         </div>
       )}
       <div className="sf-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {isBuySlide ? (
-          <div className="sf-gallery-buy">
-            <span><LockKeyhole size={18} /> Full e-book</span>
-            <strong>Get the complete book</strong>
-            <small>Instant download after payment</small>
-            <button type="button" onClick={onBuy}>Buy now · {money(product.price)} <ArrowRight size={17} /></button>
-          </div>
-        ) : isPreview ? (
+        {isPreview ? (
           <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${previewIndex}`} alt={`${product.name}, free preview page ${previewIndex + 1}`} />
         ) : (
           <img src={product.images[active]} alt={`${product.name}, photo ${active + 1} of ${count}`} />
         )}
-        {!isBuySlide && discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
-        {!isBuySlide && <span className="sf-new">{isPreview ? "Free preview" : "Just dropped"}</span>}
-        {!isBuySlide && product.bogoEnabled && <BogoBadge className="sf-bogo" />}
+        {!isPreview && discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
+        {!isPreview && <span className="sf-new">{isPreview ? "Free preview" : "Just dropped"}</span>}
         {count > 1 && (
           <>
             <button type="button" className="sf-arrow prev" aria-label="Previous photo" onClick={() => goTo(active - 1)}><ChevronLeft size={20} /></button>
@@ -233,6 +219,18 @@ function ProductGallery({ product, onBuy }: { product: Product; onBuy: () => voi
           </>
         )}
       </div>
+      {isDigital && (
+        <div className="sf-digital-actions">
+          <button type="button" className="sf-preview-btn" onClick={onPreview}>
+            <BookOpen size={18} />
+            <span>Free Preview</span>
+          </button>
+          <button type="button" className="sf-cta" onClick={onBuy}>
+            Buy Now
+            <ArrowRight size={17} />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -542,50 +540,24 @@ function PurchaseModal({
             <div className="modal-heading">
               <span className="eyebrow">Step 1 of 2</span>
               <h2>Your details</h2>
-              <p>No account needed. Just the essentials to get your product to you.</p>
+              <p>No account needed. Just the essentials to get your digital product.</p>
             </div>
             <div className="checkout-product">
               <img src={product.images[0]} alt="" />
               <div>
                 <strong>{product.name}</strong>
-                <span>{money(product.price)} each</span>
-                {(selectedColor || selectedSize) && <small className="checkout-variant">{[selectedColor && `Colour: ${selectedColor}`, selectedSize && `Size: ${selectedSize}`].filter(Boolean).join(" · ")}</small>}
+                <span>{money(product.price)}</span>
               </div>
               <strong>{money(subtotal)}</strong>
             </div>
-            {!isDigital && <div className={`checkout-bogo ${product.bogoEnabled ? "on" : "off"}`}>
-              <Gift size={15} />
-              {product.bogoEnabled
-                ? <span><strong>Buy 1 Get 1 Free</strong> · you get {quantity + freeQuantity} units, {freeQuantity} free</span>
-                : <span>Buy 1 Get 1 Free is not available on this product</span>}
-            </div>}
             {isDigital && <div className="checkout-digital-note"><Download size={15} /><span><strong>Instant digital delivery</strong> · secure download access opens after UPI payment.</span></div>}
             <form onSubmit={goToPayment}>
               <div className="field-grid">
                 <label>Full name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
                 <label>Phone number<input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={contact} onChange={(event) => setContact(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" /></label>
               </div>
-              {isDigital ? (
-                <label>Email for download access<input required type="email" value={email} onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@example.com" /></label>
-              ) : (
-              <>
-              <div className="address-heading">
-                <span className="field-label">Delivery address</span>
-                <span className="address-hint">Enter your full delivery address.</span>
-              </div>
-              <label className="address-input"><textarea required value={address} onChange={(event) => setAddress(event.target.value)} placeholder="House / flat, street, area, city, state, PIN code" rows={3} /></label>
-              </>
-              )}
-              {!isDigital && (
-              <div className="checkout-row">
-                <div>
-                  <span className="field-label">Quantity</span>
-                  <div className="stepper"><button type="button" onClick={() => setQuantity(Math.max(1, quantity - 1))}>−</button><strong>{quantity}</strong><button type="button" onClick={() => setQuantity(Math.min(maxQuantity, quantity + 1))}>+</button></div>
-                </div>
-                <div className="delivery-preview"><span className="field-label">Estimated delivery</span><strong>{formatDate(getDeliveryDate(product.codEnabled === false ? 5 : 10))}</strong>{product.codEnabled !== false && product.upiEnabled !== false && <span>Pay by UPI to get it by {formatDate(getDeliveryDate(5))}</span>}</div>
-              </div>
-              )}
-              <div className="order-total"><span>Subtotal{freeQuantity > 0 ? ` · ${quantity + freeQuantity} units` : ""}</span><strong>{money(subtotal)}</strong></div>
+              <label>Email for download access<input required type="email" value={email} onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@example.com" /></label>
+              <div className="order-total"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
               <button className="primary-button wide">Continue to payment <ArrowRight size={17} /></button>
             </form>
           </>
@@ -594,16 +566,13 @@ function PurchaseModal({
             <div className="modal-heading">
               <span className="eyebrow">Step 2 of 2</span>
               <h2>Review &amp; pay</h2>
-              <p>Check your invoice, then choose how you'd like to pay.</p>
+              <p>Check your invoice, then pay securely with UPI.</p>
             </div>
 
             <InvoiceCard d={invoice} />
 
             <span className="field-label pay-label">Payment method</span>
             <div className="payment-options">
-              {!isDigital && product.codEnabled !== false && <button type="button" className={`payment-option ${payment === OrderInputPaymentMethod.COD ? "selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.COD)}>
-                <span className="payment-icon"><Package size={17} /></span><span><strong>Cash on delivery</strong><small>Pay when your order arrives</small></span>{payment === OrderInputPaymentMethod.COD && <Check size={17} className="payment-check" />}
-              </button>}
               {product.upiEnabled !== false && <button type="button" className={`payment-option upi-option ${payment === OrderInputPaymentMethod.UPI ? "selected" : ""}`} onClick={() => selectPayment(OrderInputPaymentMethod.UPI)}>
                 <span className="payment-icon upi"><PayIcon brand="upi" size={24} /></span><span><strong>UPI payment</strong><small>Pay securely with any UPI app</small></span>{payment === OrderInputPaymentMethod.UPI && <Check size={17} className="payment-check" />}
               </button>}
@@ -625,7 +594,7 @@ function PurchaseModal({
         onCancel={() => {
           const order = pendingUpi;
           setUpiOpen(false);
-          setPendingUpi(null); // next attempt creates a fresh order (stock was released)
+          setPendingUpi(null);
           clearPendingUpi();
           customFetch(`/api/orders/${order.id}/cancel`, {
             method: "POST",
@@ -661,6 +630,7 @@ function ProductPage() {
   const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const buyButtonRef = useRef<HTMLDivElement>(null);
   const [showSticky, setShowSticky] = useState(false);
+  const [showPreview, setShowPreview] = useState(false);
   const [selectedColor, setSelectedColor] = useState("");
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState(1);
@@ -723,7 +693,7 @@ function ProductPage() {
 
         <div className="sf-product">
           <aside className="sf-product-intro" aria-label="Product summary">
-            <span className="sf-kicker">{product.category} · MADE FOR EVERY DAY</span>
+            <span className="sf-kicker">{product.category}</span>
             <h1>{product.name}</h1>
             {reviewData.summary.count > 0 && (
               <a className="sf-rating" href="#ratings" aria-label={`Rated ${reviewData.summary.average} out of 5 from ${reviewData.summary.count} reviews`}>
@@ -741,7 +711,7 @@ function ProductPage() {
             {product.description && <p className="sf-product-description">{product.description}</p>}
           </aside>
 
-          <ProductGallery product={product} onBuy={openCheckout} />
+          <ProductGallery product={product} onBuy={openCheckout} onPreview={() => setShowPreview(true)} />
 
           <section className="sf-buy" aria-label="Buy this product">
             {(product.colors?.length > 0 || product.sizes?.length > 0) && <div className={`sf-options${variantError ? " has-error" : ""}`}>
@@ -761,8 +731,8 @@ function ProductPage() {
               <h2>Offers</h2>
               <ul>
                 {isDigitalProduct && <li><Download size={16} /><span><strong>Instant download</strong> after payment</span></li>}
-                {!isDigitalProduct && product.bogoEnabled && <li><Gift size={16} /><span><strong>Buy 1, get 1 free</strong> on this product</span></li>}
-                {!isDigitalProduct && <li><Truck size={16} /><span><strong>Free delivery</strong> on every order</span></li>}
+                {isDigitalProduct && <li><ShieldCheck size={16} /><span><strong>Secure UPI payment</strong></span></li>}
+                {isDigitalProduct && <li><RotateCcw size={16} /><span><strong>Lifetime access</strong> to your purchases</span></li>}
               </ul>
             </div>
 
@@ -794,41 +764,13 @@ function ProductPage() {
               {product.bogoEnabled && !soldOut && <BogoSticker className="sf-cta-sticker" />}
               <button className="sf-cta" onClick={openCheckout} disabled={soldOut}>{soldOut ? "Out of stock" : "Buy now"}</button>
             </div>
-            <p className="sf-cta-note"><LockKeyhole size={13} /> {modes.both ? "Pay by UPI or cash on delivery." : modes.upi ? "Pay by UPI." : "Pay with cash on delivery."} No account needed.</p>
+            <p className="sf-cta-note"><LockKeyhole size={13} /> {isDigitalProduct ? "Pay securely with UPI." : modes.both ? "Pay by UPI or cash on delivery." : modes.upi ? "Pay by UPI." : "Pay with cash on delivery."} No account needed.</p>
 
-            <ul className="sf-trust">
-              <li><Truck size={20} /><span>Free delivery</span></li>
-              <li><RotateCcw size={20} /><span>7-day returns</span></li>
-              <li><ShieldCheck size={20} /><span>Secure payment</span></li>
-            </ul>
           </section>
         </div>
 
-        <section className="sf-section" id="why-love-it">
-          <div className="sf-story">
-            <span className="sf-kicker">MADE TO MAKE EVERY DAY BETTER</span>
-            <h2>Why you'll love it</h2>
-            <div className="sf-story-grid">
-              {product.highlights.slice(0, 3).map((highlight, index) => <article key={highlight}>
-                {product.images[index % product.images.length] && <img src={product.images[index % product.images.length]} alt="" loading="lazy" />}
-                <span>{String(index + 1).padStart(2, "0")}</span><strong>{highlight}</strong>
-              </article>)}
-            </div>
-          </div>
-        </section>
-
-        <section className="sf-reassurance" aria-label="Shopping reassurance">
-          <article><Truck size={22} /><strong>Free delivery</strong><span>On every order, right to your door.</span></article>
-          <article><RotateCcw size={22} /><strong>7-day easy returns</strong><span>Try it at home, return it with confidence.</span></article>
-          <article><ShieldCheck size={22} /><strong>Secure checkout</strong><span>Choose UPI or cash on delivery.</span></article>
-        </section>
 
         <ReviewsSection data={reviewData} />
-
-        {products.length > 1 && <section className="sf-section sf-more">
-          <span className="sf-kicker">A LITTLE MORE TO LOVE</span><h2>More from BuyDo</h2>
-          <div className="sf-more-grid">{products.map((item) => <button key={item.id} className={item.id === product.id ? "active" : ""} onClick={() => { setActiveProductId(item.id); window.scrollTo({ top: 0, behavior: "smooth" }); }}><img src={item.images[0]} alt="" loading="lazy" /><strong>{item.name}</strong><span>{displayMoney(item.price)}</span></button>)}</div>
-        </section>}
 
         <section className="sf-section" id="details">
           <h2>About this product</h2>
@@ -836,9 +778,9 @@ function ProductPage() {
             <p>{product.description}</p>
             <dl className="sf-table">
               <div><dt>Category</dt><dd>{product.category}</dd></div>
-              <div><dt>Payment</dt><dd>{modes.label}</dd></div>
-              <div><dt>Delivery</dt><dd>{modes.both ? "About 5 days with UPI, about 10 days with cash on delivery" : modes.upi ? "About 5 days" : "About 10 days"}</dd></div>
-              <div><dt>Returns</dt><dd>7 days after delivery</dd></div>
+              <div><dt>Payment</dt><dd>{isDigitalProduct ? "UPI only" : modes.label}</dd></div>
+              <div><dt>Delivery</dt><dd>{isDigitalProduct ? "Instant digital download after payment" : modes.both ? "About 5 days with UPI, about 10 days with cash on delivery" : modes.upi ? "About 5 days" : "About 10 days"}</dd></div>
+              <div><dt>Access</dt><dd>{isDigitalProduct ? "Lifetime access via My Orders" : "7 days after delivery"}</dd></div>
             </dl>
           </div>
         </section>
@@ -848,20 +790,20 @@ function ProductPage() {
             <div><span className="sf-kicker">HERE TO HELP</span><h2>Frequently asked questions</h2></div>
             <div className="sf-faq">
             <details open>
-              <summary>How long does delivery take?<ChevronRight size={16} /></summary>
-              <p>{modes.both ? "Orders paid with UPI arrive in about 5 days. Cash on delivery orders arrive in about 10 days." : modes.upi ? "Orders arrive in about 5 days." : "Orders arrive in about 10 days."} Delivery is free on every order.</p>
+              <summary>How do I access my digital purchase?<ChevronRight size={16} /></summary>
+              <p>After successful UPI payment, your digital product will be available instantly in the "My Orders" section. You can download it anytime from any device where you placed the order.</p>
             </details>
             <details>
-              <summary>How do I track, cancel or return an order?<ChevronRight size={16} /></summary>
-              <p>Tap My orders at the top of the page on the phone you ordered from. You can see where your order is, cancel it before it ships, or ask for a return within 7 days of delivery. No login needed.</p>
+              <summary>What payment methods are accepted?<ChevronRight size={16} /></summary>
+              <p>We accept UPI payments via any UPI app (PhonePe, Google Pay, Paytm, BHIM, etc.). Payment is secure and processed instantly.</p>
             </details>
             <details>
-              <summary>How do refunds work?<ChevronRight size={16} /></summary>
-              <p>When you request a return, you share your UPI ID. Once the return is approved, we send the refund to that UPI ID.</p>
+              <summary>Can I get a refund for digital products?<ChevronRight size={16} /></summary>
+              <p>Since digital products are delivered instantly and cannot be returned, refunds are generally not available. However, if there's a technical issue with the download, please contact support.</p>
             </details>
             <details>
-              <summary>Which payment methods can I use?<ChevronRight size={16} /></summary>
-              <p>{!modes.upi ? "This product is sold with cash on delivery: pay when your order arrives." : `Pay with any UPI app (PhonePe, Google Pay, Paytm and more)${modes.cod ? ", or choose cash on delivery." : "."}`}</p>
+              <summary>Do I need to create an account?<ChevronRight size={16} /></summary>
+              <p>No account needed. Just provide your name, phone number, and email during checkout. Your purchases are linked to your device and phone number.</p>
             </details>
             </div>
           </div>
@@ -871,8 +813,8 @@ function ProductPage() {
       <footer className="sf-footer">
         <div className="sf-footer-in">
           <img className="sf-footer-logo" src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="BuyDo" />
-          <p>Free delivery, 7-day returns and secure payments on every order.</p>
-          <span className="sf-pay"><PayIcon brand="upi" size={22} /> {modes.both ? "UPI and cash on delivery" : modes.upi ? "UPI payments" : "Cash on delivery"}</span>
+          <p>Secure UPI payments and instant digital delivery on every order.</p>
+          <span className="sf-pay"><PayIcon brand="upi" size={22} /> UPI payments only</span>
           <small>© {new Date().getFullYear()} BuyDo. All rights reserved.</small>
         </div>
       </footer>
@@ -884,6 +826,9 @@ function ProductPage() {
           <button className="sf-cta" onClick={openCheckout} disabled={soldOut}>{soldOut ? "Out of stock" : "Buy now"}</button>
         </div>
       </div>}
+      {showPreview && isDigitalProduct && (
+        <DigitalPreviewGallery product={product} onBuy={openCheckout} />
+      )}
       {isCheckoutOpen && <PurchaseModal product={product} initialQuantity={selectedQuantity} selectedColor={selectedColor || undefined} selectedSize={selectedSize || undefined} onClose={() => setCheckoutOpen(false)} />}
     </div>
   );
