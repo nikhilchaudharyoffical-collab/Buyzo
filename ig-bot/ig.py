@@ -241,8 +241,11 @@ class Instagram:
         return self.client().direct_send(text, user_ids=[int(user_pk)])
 
     def upload_reel(self, path, caption):
+        size_mb = os.path.getsize(path) / (1024 * 1024)
+        db.log("post", "info", f"Step 1/2: creating thumbnail ({size_mb:.1f} MB video)")
         with tempfile.TemporaryDirectory() as tmp:
             thumbnail = make_thumbnail(path, os.path.join(tmp, "thumbnail.jpg"))
+            db.log("post", "info", "Step 2/2: uploading to Instagram, this can take a few minutes")
             media = self.client().clip_upload(Path(path), caption, thumbnail=thumbnail)
         self._reels = ([], 0)
         return f"https://www.instagram.com/reel/{media.code}/"

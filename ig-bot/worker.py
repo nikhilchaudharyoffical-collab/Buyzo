@@ -83,6 +83,15 @@ def handle_error(exc, context):
 
 
 # ---- scheduled reels -----------------------------------------------------
+def recover_stuck_posts():
+    """A post still 'posting' at startup was cut off by a crash or restart. Don't retry it
+    automatically: Instagram may already have published it."""
+    message = "Bot stopped or restarted while posting this reel. Check Instagram first, then press Retry if it is not there."
+    for post in db.q("SELECT id FROM posts WHERE status = 'posting'"):
+        db.run("UPDATE posts SET status = 'failed', error = ? WHERE id = ?", (message, post["id"]))
+        db.log("post", "failed", f"Post {post['id']}: {message}")
+
+
 def publish_due_posts():
     for post in db.q("SELECT * FROM posts WHERE status = 'scheduled' AND scheduled_at <= ? ORDER BY scheduled_at LIMIT 1", (now(),)):
         db.run("UPDATE posts SET status = 'posting' WHERE id = ?", (post["id"],))
@@ -202,4 +211,5 @@ def loop():
 
 
 def start():
+    recover_stuck_posts()
     threading.Thread(target=loop, name="ig-worker", daemon=True).start()
