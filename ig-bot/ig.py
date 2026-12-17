@@ -1,6 +1,9 @@
 """Everything that talks to Instagram (through instagrapi) lives here."""
 import os
 import re
+import shutil
+import subprocess
+import tempfile
 import threading
 import time
 from collections import Counter
@@ -31,6 +34,33 @@ BUY_WORDS = ["price", "link", "buy", "order", "cost", "how much", "where", "ship
 
 def ts(value):
     return int(value.timestamp()) if value else 0
+
+
+def ffmpeg_exe():
+    exe = os.environ.get("IMAGEIO_FFMPEG_EXE") or shutil.which("ffmpeg")
+    if exe:
+        return exe
+    try:
+        import imageio_ffmpeg
+        return imageio_ffmpeg.get_ffmpeg_exe()  # ships its own ffmpeg binary
+    except (ImportError, RuntimeError):
+        raise RuntimeError("ffmpeg not found. Run: pip install imageio-ffmpeg") from None
+
+
+def make_thumbnail(video_path, out_path):
+    """Save one frame of the video as a JPEG, so instagrapi doesn't need MoviePy."""
+    exe = ffmpeg_exe()
+    error = ""
+    for second in ("1", "0"):  # "0" is for videos shorter than a second
+        result = subprocess.run(
+            [exe, "-nostdin", "-y", "-ss", second, "-i", str(video_path),
+             "-frames:v", "1", "-q:v", "2", str(out_path)],
+            capture_output=True, text=True, errors="replace", timeout=120,
+        )
+        if result.returncode == 0 and os.path.exists(out_path) and os.path.getsize(out_path) > 0:
+            return Path(out_path)
+        error = result.stderr[-200:]
+    raise RuntimeError(f"Could not create thumbnail with ffmpeg: {error}")
 
 
 def media_dict(m):
@@ -211,6 +241,8 @@ class Instagram:
         return self.client().direct_send(text, user_ids=[int(user_pk)])
 
     def upload_reel(self, path, caption):
-        media = self.client().clip_upload(Path(path), caption)
+        with tempfile.TemporaryDirectory() as tmp:
+            thumbnail = make_thumbnail(path, os.path.join(tmp, "thumbnail.jpg"))
+            media = self.client().clip_upload(Path(path), caption, thumbnail=thumbnail)
         self._reels = ([], 0)
         return f"https://www.instagram.com/reel/{media.code}/"

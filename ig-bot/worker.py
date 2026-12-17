@@ -109,7 +109,13 @@ def reels_for(rules):
     return list(ids)
 
 
+def reply_already_sent(comment_pk):
+    return db.one("SELECT 1 FROM replied WHERE comment_pk = ?", (str(comment_pk),)) is not None
+
+
 def process_comments():
+    # Replies that already went out, so a retry after a failed DM doesn't reply twice.
+    db.run("CREATE TABLE IF NOT EXISTS replied (comment_pk TEXT PRIMARY KEY, at INTEGER NOT NULL)")
     rules = active_rules()
     if not rules:
         return
@@ -142,7 +148,7 @@ def process_comments():
             created = int(comment.created_at_utc.timestamp()) if comment.created_at_utc else 0
             if rule["only_new"] and created and created < rule["created_at"]:
                 continue
-            do_reply = rule["reply_enabled"] and rule["reply_templates"]
+            do_reply = rule["reply_enabled"] and rule["reply_templates"] and not reply_already_sent(comment.pk)
             do_dm = rule["dm_enabled"] and rule["dm_template"].strip()
             if not do_reply and not do_dm:
                 continue
@@ -151,20 +157,23 @@ def process_comments():
             if do_dm and db.count_today("dm") >= db.setting_int("daily_dm_limit"):
                 continue
             username = comment.user.username
+            step = "comment" if do_reply else "dm"
             try:
                 if do_reply:
                     text = render(random.choice(rule["reply_templates"]), comment, link)
                     ig.reply(reel_pk, comment.pk, text)
+                    db.run("INSERT OR IGNORE INTO replied (comment_pk, at) VALUES (?,?)", (str(comment.pk), now()))
                     db.log("comment", "ok", text, reel_pk, username, rule["id"])
                     human_delay()
                 if do_dm:
+                    step = "dm"
                     text = render(rule["dm_template"], comment, link)
                     ig.dm(comment.user.pk, text)
                     db.log("dm", "ok", text, reel_pk, username, rule["id"])
                     human_delay()
                 db.run("INSERT OR IGNORE INTO processed (comment_pk, rule_id, at) VALUES (?,?,?)", (str(comment.pk), rule["id"], now()))
             except Exception as exc:  # noqa: BLE001
-                db.log("comment" if do_reply else "dm", "failed", f"{type(exc).__name__}: {exc}", reel_pk, username, rule["id"])
+                db.log(step, "failed", f"{type(exc).__name__}: {exc}", reel_pk, username, rule["id"])
                 handle_error(exc, "Replying")
                 if not isinstance(exc, SLOW_DOWN + (ChallengeRequired, LoginRequired)):
                     db.run("INSERT OR IGNORE INTO processed (comment_pk, rule_id, at) VALUES (?,?,?)", (str(comment.pk), rule["id"], now()))
