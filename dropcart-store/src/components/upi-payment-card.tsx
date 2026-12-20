@@ -215,8 +215,8 @@ export function UpiPaymentCard({
               <span className={`upi-timer ${remaining <= 60 ? "low" : ""} ${expired ? "expired" : ""}`}>
                 <svg className="upi-ring" viewBox="0 0 52 52" aria-hidden="true">
                   <defs>
-                    <linearGradient id="upiRingOk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#3ab98f" /><stop offset="1" stopColor="#8a6ff0" /></linearGradient>
-                    <linearGradient id="upiRingLow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#ffb347" /><stop offset="1" stopColor="#f95a43" /></linearGradient>
+                    <linearGradient id="upiRingOk" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E2C17E" /><stop offset="1" stopColor="#A9843F" /></linearGradient>
+                    <linearGradient id="upiRingLow" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E2A184" /><stop offset="1" stopColor="#C2603F" /></linearGradient>
                   </defs>
                   <circle className="track" cx="26" cy="26" r={RING_R} />
                   <circle

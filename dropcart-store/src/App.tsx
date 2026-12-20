@@ -143,24 +143,24 @@ function BogoSticker({ className = "" }: { className?: string }) {
   return (
     <svg className={`bogo-sticker ${className}`} viewBox="0 0 220 168" role="img" aria-label="Buy 1 Get 1 Free" focusable="false">
       <defs>
-        <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ff5a3c" /><stop offset="1" stopColor="#d9141e" /></linearGradient>
-        <linearGradient id={`${uid}y`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#ffe14a" /><stop offset="1" stopColor="#ffb000" /></linearGradient>
+        <linearGradient id={`${uid}r`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#B45B33" /><stop offset="1" stopColor="#8A3D1F" /></linearGradient>
+        <linearGradient id={`${uid}y`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#E3C17B" /><stop offset="1" stopColor="#BE9349" /></linearGradient>
       </defs>
       <g transform="rotate(-7 110 84)">
         {/* burst rays */}
         <g strokeLinecap="round" strokeWidth="7">
-          <path d="M16 58 L34 64" stroke="#ffb000" /><path d="M10 80 L30 80" stroke="#ff4b2e" /><path d="M16 102 L34 96" stroke="#ffb000" />
-          <path d="M204 52 L188 60" stroke="#ff4b2e" /><path d="M210 76 L192 78" stroke="#ffb000" />
+          <path d="M16 58 L34 64" stroke="#C9A25E" /><path d="M10 80 L30 80" stroke="#A85432" /><path d="M16 102 L34 96" stroke="#C9A25E" />
+          <path d="M204 52 L188 60" stroke="#A85432" /><path d="M210 76 L192 78" stroke="#C9A25E" />
         </g>
-        <g className="bogo-sticker-text" strokeLinejoin="round" strokeLinecap="round" paintOrder="stroke fill" fontFamily="Impact, 'Arial Black', 'Helvetica Neue', Arial, sans-serif" fontWeight="900" fontStyle="italic">
-          <text x="30" y="62" fontSize="54" textLength="92" lengthAdjust="spacingAndGlyphs" fill={`url(#${uid}r)`} stroke="#fff" strokeWidth="11">BUY</text>
-          <text x="134" y="66" fontSize="86" fill={`url(#${uid}r)`} stroke="#fff" strokeWidth="12">1</text>
-          <text x="20" y="118" fontSize="62" textLength="108" lengthAdjust="spacingAndGlyphs" fill={`url(#${uid}y)`} stroke="#fff" strokeWidth="12">GET</text>
-          <text x="142" y="122" fontSize="86" fill={`url(#${uid}y)`} stroke="#fff" strokeWidth="12">1</text>
+        <g className="bogo-sticker-text" strokeLinejoin="round" strokeLinecap="round" paintOrder="stroke fill" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="900" fontStyle="italic">
+          <text x="30" y="62" fontSize="54" textLength="92" lengthAdjust="spacingAndGlyphs" fill={`url(#${uid}r)`} stroke="#FBF7EF" strokeWidth="11">BUY</text>
+          <text x="134" y="66" fontSize="86" fill={`url(#${uid}r)`} stroke="#FBF7EF" strokeWidth="12">1</text>
+          <text x="20" y="118" fontSize="62" textLength="108" lengthAdjust="spacingAndGlyphs" fill={`url(#${uid}y)`} stroke="#FBF7EF" strokeWidth="12">GET</text>
+          <text x="142" y="122" fontSize="86" fill={`url(#${uid}y)`} stroke="#FBF7EF" strokeWidth="12">1</text>
         </g>
         <g transform="rotate(-3 110 144)">
-          <rect x="28" y="124" width="164" height="38" rx="8" fill={`url(#${uid}r)`} stroke="#fff" strokeWidth="5" />
-          <text x="110" y="153" textAnchor="middle" fontSize="33" fontFamily="Impact, 'Arial Black', 'Helvetica Neue', Arial, sans-serif" fontWeight="900" fontStyle="italic" letterSpacing="3" fill="#fff" stroke="#9c0d16" strokeWidth="1.5" paintOrder="stroke fill">FREE</text>
+          <rect x="28" y="124" width="164" height="38" rx="8" fill={`url(#${uid}r)`} stroke="#FBF7EF" strokeWidth="5" />
+          <text x="110" y="153" textAnchor="middle" fontSize="33" fontFamily="Georgia, 'Times New Roman', serif" fontWeight="900" fontStyle="italic" letterSpacing="3" fill="#FBF7EF" stroke="#6E2F18" strokeWidth="1.5" paintOrder="stroke fill">FREE</text>
         </g>
       </g>
     </svg>
