@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type RefObject } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent, type RefObject } from "react";
 import {
-  BarChart3, CalendarDays, Camera, Check, Clock3, Eye, Film, Heart, MessageSquareText, Pause, Play, Plus, RefreshCw, Send, ShieldCheck, Trash2, Upload, X, Zap,
+  BarChart3, CalendarDays, Camera, Check, Clock3, Eye, Film, Heart, Image as ImageIcon, MessageSquareText, Pause, Play, Plus, RefreshCw, Send, ShieldCheck, Trash2, Upload, X, Zap,
 } from "lucide-react";
 import "./InstagramPanel.css";
 
 /* ---------- types (what the ig-bot service returns) ---------- */
-type Reel = { pk: string; code: string; url: string; caption: string; thumbnail: string | null; taken_at: number; views: number; likes: number; comments: number; actions: number; rules: number };
+type Reel = { pk: string; code: string; kind?: "reel" | "photo" | "carousel" | "video" | "post"; url: string; caption: string; thumbnail: string | null; taken_at: number; views: number; likes: number; comments: number; actions: number; rules: number };
 type Rule = {
   id: number; name: string; reel_pk: string; keywords: string[]; match_mode: "contains" | "exact"; reply_enabled: boolean; reply_templates: string[];
   dm_enabled: boolean; dm_template: string; only_new: boolean; enabled: boolean; replies_sent: number; dms_sent: number;
@@ -36,6 +36,9 @@ async function bot<T>(path: string, init?: RequestInit): Promise<T> {
   if (!response.ok) throw new Error((data as { error?: string }).error ?? `Request failed (${response.status})`);
   return data as T;
 }
+const KIND_LABELS: Record<string, string> = { reel: "Reel", photo: "Photo", carousel: "Carousel", video: "Video", post: "Post" };
+const kindLabel = (m: Reel) => KIND_LABELS[m.kind ?? "reel"] ?? "Post";
+const hasViews = (m: Reel) => !m.kind || m.kind === "reel" || m.kind === "video"; // Instagram gives no view count for photos
 const compact = (n: number) => new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 }).format(n);
 const when = (unix: number) => new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short" }).format(new Date(unix * 1000));
 const ago = (unix: number) => {
@@ -78,10 +81,13 @@ export function InstagramPanel() {
   const status = useBot<Status>("/status", 10_000);
   const reels = useBot<{ items: Reel[] }>("/reels");
   const rules = useBot<{ items: Rule[] }>("/rules", 20_000);
+  const feed = useBot<{ items: Reel[] }>("/feed");
   const reelList = reels.data?.items ?? [];
+  const postList = feed.data?.items ?? [];
+  const mediaList = useMemo(() => [...reelList, ...postList].sort((a, b) => b.taken_at - a.taken_at), [reelList, postList]);
 
   const sections: { id: Section; label: string; icon: typeof Camera }[] = [
-    { id: "reels", label: "My reels", icon: Film },
+    { id: "reels", label: "Reels & posts", icon: Film },
     { id: "automation", label: "Automation", icon: Zap },
     { id: "schedule", label: "Schedule", icon: CalendarDays },
     { id: "analyzer", label: "Analyzer", icon: BarChart3 },
@@ -116,15 +122,16 @@ export function InstagramPanel() {
 
     <nav className="ig-tabs" aria-label="Instagram sections">{sections.map(({ id, label, icon: Icon }) => <button key={id} className={section === id ? "active" : ""} onClick={() => setSection(id)}><Icon size={16} />{label}</button>)}</nav>
 
-    {section === "reels" && <ReelsView reels={reelList} loading={reels.loading} error={reels.error} onRefresh={() => { void bot<{ items: Reel[] }>("/reels?refresh=1").then(() => reels.reload()); }}
+    {section === "reels" && <ReelsView reels={reelList} posts={postList} reelsState={{ loading: reels.loading, error: reels.error }} postsState={{ loading: feed.loading, error: feed.error }}
+      onRefresh={(tab) => { const list = tab === "reels" ? reels : feed; void bot(tab === "reels" ? "/reels?refresh=1" : "/feed?refresh=1").catch(() => undefined).then(() => list.reload()); }}
       onRule={(pk) => setEditor({ reelPk: pk })} onAnalyze={(pk) => { setAnalyzePk(pk); setSection("analyzer"); }} />}
-    {section === "automation" && <AutomationView rules={rules.data?.items ?? []} reels={reelList} loading={rules.loading} error={rules.error} reload={() => { void rules.reload(); }}
+    {section === "automation" && <AutomationView rules={rules.data?.items ?? []} reels={mediaList} loading={rules.loading} error={rules.error} reload={() => { void rules.reload(); }}
       onNew={() => setEditor({})} onEdit={(rule) => setEditor({ rule })} />}
     {section === "schedule" && <ScheduleView />}
-    {section === "analyzer" && <AnalyzerView reels={reelList} initial={analyzePk} onRule={(pk) => setEditor({ reelPk: pk })} />}
+    {section === "analyzer" && <AnalyzerView reels={mediaList} initial={analyzePk} onRule={(pk) => setEditor({ reelPk: pk })} />}
     {section === "safety" && s && <SafetyView status={s} reload={() => { void status.reload(); }} />}
 
-    {editor && <RuleEditor rule={editor.rule} initialReel={editor.reelPk} reels={reelList} link={s?.settings.store_link ?? ""} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); void rules.reload(); void reels.reload(); setSection("automation"); }} />}
+    {editor && <RuleEditor rule={editor.rule} initialReel={editor.reelPk} reels={mediaList} link={s?.settings.store_link ?? ""} onClose={() => setEditor(null)} onSaved={() => { setEditor(null); void rules.reload(); void reels.reload(); void feed.reload(); setSection("automation"); }} />}
   </div>;
 }
 
@@ -160,16 +167,24 @@ function CodeForm({ onDone }: { onDone: () => void }) {
   </form>;
 }
 
-/* ---------- reels ---------- */
-function ReelsView({ reels, loading, error, onRefresh, onRule, onAnalyze }: { reels: Reel[]; loading: boolean; error: string; onRefresh: () => void; onRule: (pk: string) => void; onAnalyze: (pk: string) => void }) {
+/* ---------- reels & posts ---------- */
+type ListState = { loading: boolean; error: string };
+function ReelsView({ reels, posts, reelsState, postsState, onRefresh, onRule, onAnalyze }: { reels: Reel[]; posts: Reel[]; reelsState: ListState; postsState: ListState; onRefresh: (tab: "reels" | "posts") => void; onRule: (pk: string) => void; onAnalyze: (pk: string) => void }) {
+  const [tab, setTab] = useState<"reels" | "posts">("reels");
+  const items = tab === "reels" ? reels : posts;
+  const { loading, error } = tab === "reels" ? reelsState : postsState;
   return <section>
-    <div className="ig-section-head"><div><h3>Your reels</h3><p>Loaded straight from your Instagram account. No links to paste.</p></div><button className="bd-button secondary compact" onClick={onRefresh}><RefreshCw size={14} /> Refresh</button></div>
-    {loading ? <div className="bd-state">Loading your reels…</div> : error ? <div className="bd-state error">{error}</div> : !reels.length ? <div className="bd-state">No reels found on this account yet.</div> :
-      <div className="ig-reel-grid">{reels.map((reel) => <article className="ig-reel" key={reel.pk}>
-        <a className="ig-reel-img" href={reel.url} target="_blank" rel="noreferrer"><Thumb src={reel.thumbnail} /><span className="ig-views"><Eye size={12} /> {compact(reel.views)}</span>{reel.rules > 0 && <span className="ig-auto"><Zap size={11} /> Auto</span>}</a>
-        <p className="ig-cap">{reel.caption || "No caption"}</p>
-        <div className="ig-stats"><span><Heart size={12} /> {compact(reel.likes)}</span><span><MessageSquareText size={12} /> {compact(reel.comments)}</span><small>{ago(reel.taken_at)}</small></div>
-        <div className="ig-reel-actions"><button className="bd-button primary compact" onClick={() => onRule(reel.pk)}><Zap size={13} /> Automate</button><button className="bd-button secondary compact" onClick={() => onAnalyze(reel.pk)}><BarChart3 size={13} /> Analyze</button></div>
+    <div className="ig-section-head"><div><h3>{tab === "reels" ? "Your reels" : "Your posts"}</h3><p>{tab === "reels" ? "Loaded straight from your Instagram account. No links to paste." : "Photos, carousels and normal videos from your profile. Reels are in the Reels tab."}</p></div><button className="bd-button secondary compact" onClick={() => onRefresh(tab)}><RefreshCw size={14} /> Refresh</button></div>
+    <div className="ig-seg ig-subtabs" role="tablist" aria-label="Content type">
+      <button type="button" role="tab" aria-selected={tab === "reels"} className={tab === "reels" ? "on" : ""} onClick={() => setTab("reels")}><Film size={13} /> Reels<small>{reels.length}</small></button>
+      <button type="button" role="tab" aria-selected={tab === "posts"} className={tab === "posts" ? "on" : ""} onClick={() => setTab("posts")}><ImageIcon size={13} /> Posts<small>{posts.length}</small></button>
+    </div>
+    {loading ? <div className="bd-state">Loading your {tab}…</div> : error ? <div className="bd-state error">{error}</div> : !items.length ? <div className="bd-state">No {tab} found on this account yet.</div> :
+      <div className="ig-reel-grid">{items.map((item) => <article className="ig-reel" key={item.pk}>
+        <a className="ig-reel-img" href={item.url} target="_blank" rel="noreferrer"><Thumb src={item.thumbnail} />{hasViews(item) && <span className="ig-views"><Eye size={12} /> {compact(item.views)}</span>}{tab === "posts" && <span className="ig-kind-badge">{kindLabel(item)}</span>}{item.rules > 0 && <span className="ig-auto"><Zap size={11} /> Auto</span>}</a>
+        <p className="ig-cap">{item.caption || "No caption"}</p>
+        <div className="ig-stats"><span><Heart size={12} /> {compact(item.likes)}</span><span><MessageSquareText size={12} /> {compact(item.comments)}</span><small>{ago(item.taken_at)}</small></div>
+        <div className="ig-reel-actions"><button className="bd-button primary compact" onClick={() => onRule(item.pk)}><Zap size={13} /> Automate</button><button className="bd-button secondary compact" onClick={() => onAnalyze(item.pk)}><BarChart3 size={13} /> Analyze</button></div>
       </article>)}</div>}
   </section>;
 }
@@ -179,12 +194,12 @@ function AutomationView({ rules, reels, loading, error, reload, onNew, onEdit }:
   const toggle = async (rule: Rule) => { await bot(`/rules/${rule.id}`, { method: "PATCH", body: JSON.stringify({ enabled: !rule.enabled }) }); reload(); };
   const remove = async (rule: Rule) => { if (window.confirm(`Delete the rule "${rule.name}"?`)) { await bot(`/rules/${rule.id}`, { method: "DELETE" }); reload(); } };
   return <section>
-    <div className="ig-section-head"><div><h3>Comment & DM rules</h3><p>Each reel can have its own keywords, replies and DM message. A specific reel's rule wins over "All reels".</p></div><button className="bd-button primary" onClick={onNew}><Plus size={15} /> New rule</button></div>
+    <div className="ig-section-head"><div><h3>Comment & DM rules</h3><p>Each reel or post can have its own keywords, replies and DM message. A specific rule wins over "All reels".</p></div><button className="bd-button primary" onClick={onNew}><Plus size={15} /> New rule</button></div>
     {loading ? <div className="bd-state">Loading rules…</div> : error ? <div className="bd-state error">{error}</div> : !rules.length ? <div className="ig-empty"><Zap size={26} /><h4>No rules yet</h4><p>Create a rule to auto-reply to comments like "price?" and send the buyer a DM with your store link.</p><button className="bd-button primary" onClick={onNew}><Plus size={15} /> Create your first rule</button></div> :
       <div className="ig-rules">{rules.map((rule) => {
         const reel = reels.find((r) => r.pk === rule.reel_pk);
         return <article className={`ig-rule ${rule.enabled ? "" : "off"}`} key={rule.id}>
-          <div className="ig-rule-target">{rule.reel_pk === "*" ? <div className="ig-thumb ig-thumb-all"><Film size={20} /></div> : <Thumb src={reel?.thumbnail ?? null} />}<small>{rule.reel_pk === "*" ? "All reels" : reel ? `${compact(reel.views)} views` : "Reel"}</small></div>
+          <div className="ig-rule-target">{rule.reel_pk === "*" ? <div className="ig-thumb ig-thumb-all"><Film size={20} /></div> : <Thumb src={reel?.thumbnail ?? null} />}<small>{rule.reel_pk === "*" ? "All reels" : reel ? (hasViews(reel) ? `${compact(reel.views)} views` : kindLabel(reel)) : "Reel"}</small></div>
           <div className="ig-rule-body">
             <header><h4>{rule.name}</h4><label className="bd-switch-row ig-mini-switch"><input type="checkbox" checked={rule.enabled} onChange={() => { void toggle(rule); }} /><span className="bd-switch" aria-hidden="true" /><span className="sr-only">Enabled</span></label></header>
             <div className="ig-keywords">{rule.keywords.length ? rule.keywords.map((k) => <span key={k}>{k}</span>) : <em>every comment</em>}{rule.keywords.length > 0 && <small>{rule.match_mode === "exact" ? "exact match" : "contains"}</small>}</div>
@@ -244,7 +259,7 @@ function RuleEditor({ rule, initialReel, reels, link, onClose, onSaved }: { rule
       <form onSubmit={(event) => { void save(event); }}>
         <div className="bd-form-grid">
           <label>Rule name<input required value={name} maxLength={80} placeholder="e.g. Watch: price questions" onChange={(e) => setName(e.target.value)} /></label>
-          <label>Which reel?<select value={reelPk} onChange={(e) => setReelPk(e.target.value)}><option value="*">All my recent reels</option>{reels.map((r) => <option key={r.pk} value={r.pk}>{(r.caption || "Reel").slice(0, 38)} · {compact(r.views)} views</option>)}{reelPk !== "*" && !reels.some((r) => r.pk === reelPk) && <option value={reelPk}>Reel {reelPk}</option>}</select></label>
+          <label>Which reel or post?<select value={reelPk} onChange={(e) => setReelPk(e.target.value)}><option value="*">All my recent reels (not posts)</option>{reels.map((r) => <option key={r.pk} value={r.pk}>{kindLabel(r)} · {(r.caption || "No caption").slice(0, 34)}{hasViews(r) ? ` · ${compact(r.views)} views` : ""}</option>)}{reelPk !== "*" && !reels.some((r) => r.pk === reelPk) && <option value={reelPk}>Item {reelPk}</option>}</select></label>
         </div>
 
         <fieldset className="ig-fieldset">
@@ -372,12 +387,12 @@ function AnalyzerView({ reels, initial, onRule }: { reels: Reel[]; initial?: str
   const maxHour = Math.max(1, ...(data?.comments_by_hour ?? [1]));
   const tile = (label: string, value: string, sub?: string) => <div className="ig-tile"><span>{label}</span><b>{value}</b>{sub && <small>{sub}</small>}</div>;
   return <section>
-    <div className="ig-section-head"><div><h3>Reel analyzer</h3><p>Pick a reel to see how it performs and what viewers are asking.</p></div></div>
-    <div className="ig-picker">{reels.map((r) => <button key={r.pk} className={r.pk === pk ? "on" : ""} onClick={() => setPk(r.pk)} aria-label={r.caption || r.code}><Thumb src={r.thumbnail} /></button>)}</div>
+    <div className="ig-section-head"><div><h3>Analyzer</h3><p>Pick a reel or post to see how it performs and what people are asking.</p></div></div>
+    <div className="ig-picker">{reels.map((r) => <button key={r.pk} className={r.pk === pk ? "on" : ""} onClick={() => setPk(r.pk)} aria-label={r.caption || r.code} title={kindLabel(r)}><Thumb src={r.thumbnail} /></button>)}</div>
     {loading ? <div className="bd-state">Analyzing…</div> : error ? <div className="bd-state error">{error}</div> : data && <>
-      <div className="ig-analysis-head"><Thumb src={data.reel.thumbnail} className="sm" /><div><b>{data.reel.caption || "No caption"}</b><small>{when(data.reel.taken_at)} · <a href={data.reel.url} target="_blank" rel="noreferrer">Open on Instagram</a></small></div><button className="bd-button primary compact" onClick={() => onRule(data.reel.pk)}><Zap size={13} /> Automate this reel</button></div>
+      <div className="ig-analysis-head"><Thumb src={data.reel.thumbnail} className="sm" /><div><b>{data.reel.caption || "No caption"}</b><small>{when(data.reel.taken_at)} · <a href={data.reel.url} target="_blank" rel="noreferrer">Open on Instagram</a></small></div><button className="bd-button primary compact" onClick={() => onRule(data.reel.pk)}><Zap size={13} /> Automate this</button></div>
       <div className="ig-tiles">
-        {tile("Views", compact(data.reel.views))}{tile("Likes", compact(data.reel.likes), data.like_rate !== null ? `${data.like_rate}% of views` : undefined)}{tile("Comments", compact(data.reel.comments), data.comment_rate !== null ? `${data.comment_rate}% of views` : undefined)}
+        {tile("Views", hasViews(data.reel) ? compact(data.reel.views) : "n/a", hasViews(data.reel) ? undefined : "not shown for photos")}{tile("Likes", compact(data.reel.likes), data.like_rate !== null ? `${data.like_rate}% of views` : undefined)}{tile("Comments", compact(data.reel.comments), data.comment_rate !== null ? `${data.comment_rate}% of views` : undefined)}
         {tile("Engagement", data.engagement_rate !== null ? `${data.engagement_rate}%` : "n/a", "likes + comments ÷ views")}{tile("Buying signals", String(data.buying_intent), `of ${data.sampled_comments} comments`)}{tile("Questions", String(data.questions), `${data.unique_commenters} people commenting`)}
       </div>
       <ul className="ig-hints">{data.hints.map((h) => <li key={h}><Zap size={14} />{h}</li>)}</ul>

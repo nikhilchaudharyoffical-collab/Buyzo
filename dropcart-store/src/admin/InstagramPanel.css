@@ -227,3 +227,9 @@
 .ig > *, .ig section { min-width: 0; }
 .ig-reel { min-width: 0; }
 .ig-reel-grid { grid-template-columns: repeat(auto-fill, minmax(min(190px, 100%), 1fr)); }
+
+/* reels / posts switch */
+.ig-subtabs { margin-bottom: 14px; }
+.ig-subtabs button { display: inline-flex; align-items: center; gap: 6px; }
+.ig-subtabs button small { opacity: .6; font-weight: 600; }
+.ig-kind-badge { position: absolute; left: 8px; top: 8px; padding: 3px 8px; border-radius: 99px; color: #fff; background: rgba(0, 0, 0, .55); font-size: 11px; font-weight: 700; backdrop-filter: blur(3px); }
