@@ -118,12 +118,8 @@ def activity():
 
 
 # ---- reels -------------------------------------------------------------------
-@app.get("/reels")
-def reels():
-    try:
-        items = worker.ig.reels(force=request.args.get("refresh") == "1")
-    except Exception as exc:  # noqa: BLE001
-        return bad(f"Could not load reels: {exc}", 502)
+def with_counts(items):
+    """Adds how many automatic replies and rules each item has."""
     counts = {r["reel_pk"]: r["n"] for r in db.q("SELECT reel_pk, COUNT(*) AS n FROM activity WHERE status='ok' AND kind IN ('comment','dm') GROUP BY reel_pk")}
     rule_counts = {}
     for rule in db.q("SELECT reel_pk FROM rules WHERE enabled = 1"):
@@ -131,7 +127,28 @@ def reels():
     for item in items:
         item["actions"] = counts.get(item["pk"], 0)
         item["rules"] = rule_counts.get(item["pk"], 0)
+    return rule_counts
+
+
+@app.get("/reels")
+def reels():
+    try:
+        items = worker.ig.reels(force=request.args.get("refresh") == "1")
+    except Exception as exc:  # noqa: BLE001
+        return bad(f"Could not load reels: {exc}", 502)
+    rule_counts = with_counts(items)
     return jsonify(items=items, all_reels_rules=rule_counts.get("*", 0))
+
+
+@app.get("/feed")
+def feed():
+    """Photos, carousels and normal videos. (/posts is the list of scheduled reels.)"""
+    try:
+        items = worker.ig.posts(force=request.args.get("refresh") == "1")
+    except Exception as exc:  # noqa: BLE001
+        return bad(f"Could not load posts: {exc}", 502)
+    with_counts(items)
+    return jsonify(items=items)
 
 
 @app.get("/reels/<pk>/analysis")

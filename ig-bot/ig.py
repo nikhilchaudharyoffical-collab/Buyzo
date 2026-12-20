@@ -63,14 +63,31 @@ def make_thumbnail(video_path, out_path):
     raise RuntimeError(f"Could not create thumbnail with ffmpeg: {error}")
 
 
+def media_kind(m):
+    if getattr(m, "product_type", "") == "clips":
+        return "reel"
+    return {1: "photo", 8: "carousel", 2: "video"}.get(m.media_type, "post")
+
+
+def media_thumbnail(m):
+    if m.thumbnail_url:
+        return str(m.thumbnail_url)
+    for res in getattr(m, "resources", None) or []:  # carousels keep their pictures here
+        if res.thumbnail_url:
+            return str(res.thumbnail_url)
+    return None
+
+
 def media_dict(m):
     views = getattr(m, "play_count", None) or getattr(m, "view_count", None) or 0
+    kind = media_kind(m)
     return {
         "pk": str(m.pk),
         "code": m.code,
-        "url": f"https://www.instagram.com/reel/{m.code}/",
+        "kind": kind,
+        "url": f"https://www.instagram.com/{'reel' if kind == 'reel' else 'p'}/{m.code}/",
         "caption": (m.caption_text or "")[:300],
-        "thumbnail": str(m.thumbnail_url) if m.thumbnail_url else None,
+        "thumbnail": media_thumbnail(m),
         "taken_at": ts(m.taken_at),
         "views": views or 0,
         "likes": m.like_count or 0,
@@ -90,6 +107,7 @@ class Instagram:
         self._code = None
         self._code_event = threading.Event()
         self._reels = ([], 0)
+        self._posts = ([], 0)
 
     # ---- login -------------------------------------------------------
     def _challenge_handler(self, username, choice):
@@ -168,6 +186,17 @@ class Instagram:
         self._reels = (items, time.time())
         return items
 
+    def posts(self, force=False, amount=40):
+        """Photos, carousels and normal videos. Reels are excluded, they have their own list."""
+        items, at = self._posts
+        if items and not force and time.time() - at < 180:
+            return items
+        cl = self.client()
+        medias = cl.user_medias(self.user_id, amount=amount)
+        items = [media_dict(m) for m in medias if media_kind(m) != "reel"]
+        self._posts = (items, time.time())
+        return items
+
     def comments(self, media_pk, amount=60):
         cl = self.client()
         return cl.media_comments(str(media_pk), amount=amount)
@@ -198,7 +227,9 @@ class Instagram:
         rate = round((likes + count) / views * 100, 2) if views else None
         top = sorted(comments, key=lambda c: c.like_count or 0, reverse=True)[:6]
         hints = []
-        if rate is None:
+        if rate is None and media["kind"] in ("photo", "carousel"):
+            hints.append("Instagram does not give view counts for photo posts. Judge this one by likes and comments.")
+        elif rate is None:
             hints.append("Views are not available for this reel yet.")
         elif rate >= 5:
             hints.append("Engagement is excellent. Boost this reel or reuse its style.")
