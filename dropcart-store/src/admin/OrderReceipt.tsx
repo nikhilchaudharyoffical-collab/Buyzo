@@ -10,11 +10,11 @@ const day = (v: string | Date) => new Intl.DateTimeFormat("en-IN", { dateStyle: 
 const logoUrl = () => `${import.meta.env.BASE_URL}brand/logo.png`;
 
 const PILL: Record<string, { bg: string; fg: string }> = {
-  Processing: { bg: "#f3e9d2", fg: "#7a5a24" },
-  Confirmed: { bg: "#e7efe9", fg: "#1f5a48" },
-  Shipped: { bg: "#ede5d6", fg: "#3a342c" },
-  Delivered: { bg: "#dcebe1", fg: "#163027" },
-  Cancelled: { bg: "#f8ece7", fg: "#a23b30" },
+  Processing: { bg: "#fff3dd", fg: "#96600c" },
+  Confirmed: { bg: "#edf1ff", fg: "#3e4dc9" },
+  Shipped: { bg: "#e6f7fb", fg: "#067a94" },
+  Delivered: { bg: "#e4f8f1", fg: "#0a7a5d" },
+  Cancelled: { bg: "#ffeaf0", fg: "#c42f4e" },
 };
 
 /* ---------- PNG download: the receipt is drawn on a canvas, so no extra library is needed ---------- */
@@ -44,7 +44,7 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): st
 }
 
 const FONT = '"Inter", "Segoe UI", system-ui, -apple-system, sans-serif';
-const DISPLAY = '"Playfair Display", "Iowan Old Style", Georgia, serif';
+const DISPLAY = '"Plus Jakarta Sans", "Inter", "Segoe UI", system-ui, sans-serif';
 
 function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageElement | null, scale: number): number {
   const W = 760;
@@ -64,10 +64,10 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
     ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(x, y, w, h, r); else ctx.rect(x, y, w, h); ctx.fillStyle = fill; ctx.fill();
   };
   const dashed = (y: number) => {
-    ctx.save(); ctx.strokeStyle = "#d8ccb8"; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
+    ctx.save(); ctx.strokeStyle = "#D9E1F0"; ctx.lineWidth = 2; ctx.setLineDash([7, 6]);
     ctx.beginPath(); ctx.moveTo(cardX + 10, y); ctx.lineTo(cardX + cardW - 10, y); ctx.stroke(); ctx.restore();
   };
-  const hair = (y: number) => { ctx.fillStyle = "#e6ddcd"; ctx.fillRect(left, y, inner, 1.5); };
+  const hair = (y: number) => { ctx.fillStyle = "#EDF1F8"; ctx.fillRect(left, y, inner, 1.5); };
 
   // First pass fills the page background and card after we know the height, so measure with a dry run
   let y = 24 + 40;
@@ -81,23 +81,23 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
     const w = (logo.naturalWidth / logo.naturalHeight) * h;
     add(() => ctx.drawImage(logo, left - 4, headY - 6, w, h));
   } else {
-    add(() => text("BuyDo.", left, headY + 32, `800 32px ${DISPLAY}`, "#1c1a16"));
+    add(() => text("BuyDo.", left, headY + 32, `800 32px ${DISPLAY}`, "#131A2E"));
   }
-  add(() => text("RECEIPT", right, headY + 24, `700 12px ${FONT}`, "#8a6a2c", "right", "2px"));
+  add(() => text("RECEIPT", right, headY + 24, `700 12px ${FONT}`, "#4F6BED", "right", "2px"));
   y += 70;
 
   // title row
   ctx.font = `800 24px ${FONT}`;
   const titleY = y;
-  add(() => text(`Order #${order.id}`, left, titleY, `700 22px ${DISPLAY}`, "#1c1a16"));
+  add(() => text(`Order #${order.id}`, left, titleY, `700 22px ${DISPLAY}`, "#131A2E"));
   y += 24;
   const dateY = y;
-  add(() => text(when(order.createdAt), left, dateY, `500 14px ${FONT}`, "#6b6156"));
+  add(() => text(when(order.createdAt), left, dateY, `500 14px ${FONT}`, "#66738E"));
   const pill = PILL[order.status] ?? PILL.Processing;
   ctx.font = `700 13px ${FONT}`;
   const pw = ctx.measureText(order.status.toUpperCase()).width + 30;
   add(() => {
-    rrect(right - pw, dateY - 20, pw, 28, 4, pill.bg);
+    rrect(right - pw, dateY - 20, pw, 28, 99, pill.bg);
     text(order.status.toUpperCase(), right - pw / 2, dateY - 1, `800 12px ${FONT}`, pill.fg, "center", "1px");
   });
   y += 30;
@@ -107,19 +107,19 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   add(() => dashed(tearY));
   y += 34;
 
-  const label = (t: string) => { const ly = y; add(() => text(t, left, ly, `800 11px ${FONT}`, "#8a6a2c", "left", "1.6px")); y += 22; };
+  const label = (t: string) => { const ly = y; add(() => text(t, left, ly, `800 11px ${FONT}`, "#4F6BED", "left", "1.6px")); y += 22; };
 
   label("BILLED TO");
   const nameY = y;
-  add(() => text(order.customerName, left, nameY, `700 18px ${FONT}`, "#1c1a16"));
+  add(() => text(order.customerName, left, nameY, `700 18px ${FONT}`, "#131A2E"));
   y += 24;
   const phoneY = y;
-  add(() => text(order.customerContact, left, phoneY, `500 15px ${FONT}`, "#1f3d33"));
+  add(() => text(order.customerContact, left, phoneY, `500 15px ${FONT}`, "#4F46E5"));
   y += 22;
   ctx.font = `400 15px ${FONT}`;
   for (const line of wrap(ctx, order.address, inner)) {
     const ay = y;
-    add(() => text(line, left, ay, `400 15px ${FONT}`, "#4a4137"));
+    add(() => text(line, left, ay, `400 15px ${FONT}`, "#3E4A63"));
     y += 22;
   }
   y += 12;
@@ -129,9 +129,9 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   const colQty = right - 150;
   const hdrY = y;
   add(() => {
-    text("ITEM", left, hdrY, `800 11px ${FONT}`, "#8a6a2c", "left", "1.6px");
-    text("QTY", colQty, hdrY, `800 11px ${FONT}`, "#8a6a2c", "center", "1.6px");
-    text("AMOUNT", right, hdrY, `800 11px ${FONT}`, "#8a6a2c", "right", "1.6px");
+    text("ITEM", left, hdrY, `800 11px ${FONT}`, "#4F6BED", "left", "1.6px");
+    text("QTY", colQty, hdrY, `800 11px ${FONT}`, "#4F6BED", "center", "1.6px");
+    text("AMOUNT", right, hdrY, `800 11px ${FONT}`, "#4F6BED", "right", "1.6px");
   });
   y += 28;
   ctx.font = `600 16px ${FONT}`;
@@ -139,9 +139,9 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   const itemLines = wrap(ctx, itemDescription, colQty - left - 40);
   const itemY = y;
   add(() => {
-    itemLines.forEach((line, i) => text(line, left, itemY + i * 22, `600 16px ${FONT}`, "#1c1a16"));
-    text((order.freeQuantity ?? 0) > 0 ? `${order.quantity} + ${order.freeQuantity} free` : String(order.quantity), colQty, itemY, `600 16px ${FONT}`, "#1c1a16", "center");
-    text(money(order.total), right, itemY, `700 16px ${FONT}`, "#1c1a16", "right");
+    itemLines.forEach((line, i) => text(line, left, itemY + i * 22, `600 16px ${FONT}`, "#131A2E"));
+    text((order.freeQuantity ?? 0) > 0 ? `${order.quantity} + ${order.freeQuantity} free` : String(order.quantity), colQty, itemY, `600 16px ${FONT}`, "#131A2E", "center");
+    text(money(order.total), right, itemY, `700 16px ${FONT}`, "#131A2E", "right");
   });
   y += itemLines.length * 22 + 10;
   const h2 = y; add(() => hair(h2)); y += 28;
@@ -150,8 +150,8 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   const row = (k: string, v: string, mono = false) => {
     const ry = y;
     add(() => {
-      text(k, left, ry, `500 14px ${FONT}`, "#6b6156");
-      text(v, right, ry, mono ? `700 15px ui-monospace, "SF Mono", Menlo, Consolas, monospace` : `600 14px ${FONT}`, "#1c1a16", "right");
+      text(k, left, ry, `500 14px ${FONT}`, "#66738E");
+      text(v, right, ry, mono ? `700 15px ui-monospace, "SF Mono", Menlo, Consolas, monospace` : `600 14px ${FONT}`, "#131A2E", "right");
     });
     y += 28;
   };
@@ -163,27 +163,27 @@ function paint(ctx: CanvasRenderingContext2D, order: Order, logo: HTMLImageEleme
   // total
   const boxY = y;
   add(() => {
-    rrect(left, boxY, inner, 64, 4, "#f3e9d2");
-    text("Total", left + 22, boxY + 39, `700 16px ${FONT}`, "#7a5a24");
-    text(money(order.total), right - 22, boxY + 41, `700 28px ${DISPLAY}`, "#1f3d33", "right");
+    rrect(left, boxY, inner, 64, 12, "#EDF1FF");
+    text("Total", left + 22, boxY + 39, `700 16px ${FONT}`, "#3E55D6");
+    text(money(order.total), right - 22, boxY + 41, `700 28px ${DISPLAY}`, "#4F46E5", "right");
   });
   y += 64 + 34;
 
   // footer
   const fY = y;
   add(() => {
-    text("Thank you for shopping with BuyDo", cardX + cardW / 2, fY, `600 14px ${FONT}`, "#1f3d33", "center");
-    text("This is a system generated receipt.", cardX + cardW / 2, fY + 22, `400 12px ${FONT}`, "#8d8377", "center");
+    text("Thank you for shopping with BuyDo", cardX + cardW / 2, fY, `600 14px ${FONT}`, "#4F46E5", "center");
+    text("This is a system generated receipt.", cardX + cardW / 2, fY + 22, `400 12px ${FONT}`, "#94A0B8", "center");
   });
   y += 22 + 34;
 
   const cardH = y - 24;
   const H = y + 24;
   // paint background, card and notches, then content
-  ctx.fillStyle = "#f6f1e7"; ctx.fillRect(0, 0, W, H);
-  ctx.save(); ctx.shadowColor = "rgba(28,26,22,.16)"; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
-  rrect(cardX, 24, cardW, cardH, 6, "#fcf9f2"); ctx.restore();
-  ctx.beginPath(); ctx.arc(cardX, tearY, 11, 0, Math.PI * 2); ctx.arc(cardX + cardW, tearY, 11, 0, Math.PI * 2); ctx.fillStyle = "#f6f1e7"; ctx.fill();
+  ctx.fillStyle = "#EEF2FB"; ctx.fillRect(0, 0, W, H);
+  ctx.save(); ctx.shadowColor = "rgba(19,26,46,.18)"; ctx.shadowBlur = 22; ctx.shadowOffsetY = 8;
+  rrect(cardX, 24, cardW, cardH, 20, "#FFFFFF"); ctx.restore();
+  ctx.beginPath(); ctx.arc(cardX, tearY, 11, 0, Math.PI * 2); ctx.arc(cardX + cardW, tearY, 11, 0, Math.PI * 2); ctx.fillStyle = "#EEF2FB"; ctx.fill();
   body.forEach((fn) => fn());
   return H;
 }
