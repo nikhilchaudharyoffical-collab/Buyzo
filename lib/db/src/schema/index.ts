@@ -16,6 +16,15 @@ export type AnalyticsDay = {
   orders: number;
 };
 
+/** Browser context saved at checkout for server-side Meta Conversions API matching. */
+export type MetaTracking = {
+  fbp?: string;
+  fbc?: string;
+  sourceUrl?: string;
+  clientIp?: string;
+  userAgent?: string;
+};
+
 export const productsTable = pgTable("products", {
   id: text("id").primaryKey(),
   name: text("name").notNull(),
@@ -91,6 +100,8 @@ export const ordersTable = pgTable("orders", {
   returnRequestedAt: timestamp("return_requested_at", { withTimezone: true, mode: "date" }),
   // Buy 1 get 1 free: units given free with this order (0 when the product had no offer). Units shipped = quantity + free.
   freeQuantity: integer("free_quantity").notNull().default(0),
+  // Meta Pixel cookies / landing URL / client IP + user agent, kept only for Conversions API attribution.
+  metaTracking: jsonb("meta_tracking").$type<MetaTracking | null>(),
 }, (table) => [uniqueIndex("orders_transaction_id_key").on(table.transactionId)]);
 
 // Every "money received" notification sent by the listener app. Also the dedupe table (id = event id).

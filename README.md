@@ -99,3 +99,52 @@ In Admin > Products, add or edit a product to configure colors (each with a swat
 ## Instagram automation
 
 Admin panel mein **Instagram** tab hai. Ye `ig-bot/` (Python, instagrapi) se chalta hai. Setup: `ig-bot/README.md`. Render par `IG_BOT_URL` aur `IG_BOT_TOKEN` set karna zaruri hai.
+
+## Meta Ads — Pixel + Conversions API (sirf Vercel domain ke saath bhi kaam karta hai)
+
+Store me Meta Pixel, server-side Conversions API, product OG tags aur Privacy Policy / Terms pages already wire kiye hue hain. Bas niche ke env vars daalne hain.
+
+**Browser events (Pixel):** `PageView` (page load), `ViewContent` (product load), `InitiateCheckout` (Buy Now / checkout open), `Purchase` (COD order confirm ya UPI paid hone par, har order ke liye ek hi baar).
+
+**Server event (Conversions API):** `Purchase` tab jaata hai jab order actually paid mark hota hai (`markOrderPaid` — Paytm listener ya admin manual match). Browser aur server dono same `event_id` (`purchase-<orderId>`) use karte hain, isliye Meta duplicate count nahi karta. Phone/email/name SHA-256 hash hoke jaate hain; `_fbp`/`_fbc`, IP aur user-agent bhi bheje jaate hain.
+
+### 1. Meta Events Manager me Pixel/Dataset banao
+1. https://business.facebook.com/events_manager kholo → **Connect Data Sources** → **Web** → naya Pixel/Dataset banao (ya existing select karo).
+2. Uska **Dataset/Pixel ID** copy karo.
+
+### 2. Vercel (frontend) environment variables
+Vercel Project → **Settings → Environment Variables** (Production + Preview dono):
+- `VITE_META_PIXEL_ID` = Events Manager wala Pixel/Dataset ID
+- `VITE_SUPPORT_EMAIL` = (optional) Privacy/Terms page par dikhne wala support email. Na daalo to `nikhilchaudharyoffical@gmail.com` use hota hai.
+
+Save karke **Redeploy** karo — Vite env vars build time par bake hote hain, isliye redeploy zaruri hai. Pixel ID empty rahe to Pixel load nahi hoga (koi error nahi aayega).
+
+### 3. Render (backend) environment variables
+Render → `buyzo-api` service → **Environment**:
+- `META_PIXEL_ID` = wahi Pixel/Dataset ID jo Vercel me daala
+- `META_CAPI_ACCESS_TOKEN` = Events Manager → Settings → **Conversions API** → *Generate access token*
+- `META_TEST_EVENT_CODE` = (optional, sirf testing ke liye) Events Manager → Test Events wala code
+- `META_GRAPH_API_VERSION` = (optional, default `v23.0`)
+
+`META_CAPI_ACCESS_TOKEN` ko kabhi repo/chat me commit mat karo — sirf Render env me rakho. Token/ID set karke backend redeploy karo. Orders table me `meta_tracking` column server start hote hi automatically add ho jata hai (`initializeStore`).
+
+### 4. Domain verification (Vercel domain ke liye)
+1. Meta Business Settings → **Brand Safety → Domains** → **Add** → apna exact Vercel URL ka host daalo, jaise `your-project.vercel.app`.
+2. Verification method **Meta-tag (HTML)** choose karo. Meta jo tag dega usse `dropcart-store/index.html` me `facebook-domain-verification` wale comment ki jagah paste karo:
+   ```html
+   <meta name="facebook-domain-verification" content="META_WALA_CODE" />
+   ```
+3. Commit + push karke Vercel redeploy karo, phir Meta me **Verify Domain** dabao.
+4. Vercel domain par DNS TXT method ki zarurat nahi — HTML meta tag method use karo. Agar Meta `*.vercel.app` ko verify karne se mana kare, to Pixel/CAPI phir bhi kaam karte rahenge; AEM ke liye tab koi apna domain add karna padega.
+
+### 5. Events Manager me test karo
+1. Events Manager → **Test Events** kholo, test code copy karke Render ke `META_TEST_EVENT_CODE` me daalo (temporary).
+2. Site par ek test order place karo (UPI paid hone par `Purchase` aayega; COD order place karne par browser `Purchase` turant aayega aur admin manual paid mark karne par server `Purchase`).
+3. Test Events me `PageView`, `ViewContent`, `InitiateCheckout`, `Purchase` dikhne chahiye — `Purchase` ke saamne **Browser** aur **Server** dono. Testing ke baad `META_TEST_EVENT_CODE` hata do aur backend redeploy karo.
+
+### 6. Aggregated Event Measurement (AEM) + Ads
+1. Events Manager → **Aggregated Event Measurement** → apna verified domain select karo → **Configure Web Events** → `Purchase` ko **top priority** do, phir `InitiateCheckout`, `ViewContent`, `PageView`.
+2. Ads Manager me campaign objective **Sales** → Conversion location **Website** → Pixel/Dataset select karo → Conversion event **Purchase** → Website URL apna Vercel URL daalo.
+3. Ads chalte hi Events Manager me Purchase events aane chahiye. Pehle 1–2 din test budget chhota rakho aur Event Match Quality check karo (phone + `_fbp`/`_fbc` + IP se matching aati hai).
+
+Note: Checkout me email field hidden hai, isliye server-side matching mainly phone number, `_fbp`/`_fbc` cookies, IP aur user-agent par depend karti hai. Ye normal hai aur Meta matching ke liye kaafi hai.

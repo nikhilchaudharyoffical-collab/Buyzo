@@ -6,6 +6,7 @@ import { rateLimit } from "../lib/rateLimit";
 import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { sendDigitalDeliveryEmail } from "../lib/resend";
 import { digitalEmailEnabled } from "../lib/settings";
+import { sendMetaPurchase } from "../lib/meta-capi";
 
 const router: IRouter = Router();
 
@@ -158,7 +159,10 @@ router.post("/payments/notify", rateLimit("pay-notify", 240, 60_000), async (req
     return { matched: true as const, orderId: order.id };
   });
 
-  if (result.matched) await fulfillDigitalOrder(result.orderId);
+  if (result.matched) {
+    await fulfillDigitalOrder(result.orderId);
+    void sendMetaPurchase(result.orderId);
+  }
   res.json({ ok: true, ...result });
 });
 

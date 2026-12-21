@@ -1,6 +1,6 @@
-import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type TouchEvent } from "react";
+import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type TouchEvent } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { Route, Switch, useLocation, Router as WouterRouter } from "wouter";
+import { Route, Switch, useLocation, Router as WouterRouter, Link } from "wouter";
 import {
   ArrowRight,
   BarChart3,
@@ -65,6 +65,7 @@ import { MyOrdersButton } from "@/components/my-orders";
 import { ReviewsSection } from "@/components/reviews";
 import { useReviews } from "@/lib/reviews";
 import { deviceHeaders, notifyOrdersChanged } from "@/lib/device";
+import { initMetaPixel, metaBrowserData, setPageMeta, trackMeta, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
 import { UPI_WINDOW_SECONDS } from "@/lib/upi";
 import { AdminApp as BuyDoAdmin } from "@/admin/AdminApp";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -97,7 +98,7 @@ const getTrendText = (
   return `${delta >= 0 ? "+" : ""}${delta.toFixed(1)}% vs previous day`;
 };
 
-function AppHeader({ onMenu }: { onMenu?: () => void }) {
+function AppHeader({ onMenu, minimal = false }: { onMenu?: () => void; minimal?: boolean }) {
   void onMenu;
   const [, navigate] = useLocation();
   return (
@@ -107,16 +108,35 @@ function AppHeader({ onMenu }: { onMenu?: () => void }) {
           <img className="sf-brand-logo" src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="BuyDo" />
           <span className="sf-brand-india" aria-label="India">INDIA</span>
         </button>
-        <nav className="sf-nav" aria-label="Page sections">
-          <a href="#details">About the product</a>
-          <a href="#delivery">Delivery and returns</a>
-        </nav>
+        {!minimal && (
+          <nav className="sf-nav" aria-label="Page sections">
+            <a href="#details">About the product</a>
+            <a href="#delivery">Delivery and returns</a>
+          </nav>
+        )}
         <div className="sf-header-actions">
           <span className="sf-secure"><ShieldCheck size={16} /> Secure checkout</span>
           <MyOrdersButton />
         </div>
       </div>
     </header>
+  );
+}
+
+function StoreFooter() {
+  return (
+    <footer className="sf-footer">
+      <div className="sf-footer-in">
+        <img className="sf-footer-logo" src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="BuyDo" />
+        <p>Secure UPI payments and instant digital delivery on every order.</p>
+        <span className="sf-pay"><PayIcon brand="upi" size={22} /> UPI payments only</span>
+        <nav className="sf-footer-links" aria-label="Legal">
+          <Link href="/privacy">Privacy Policy</Link>
+          <Link href="/terms">Terms, Refunds &amp; Contact</Link>
+        </nav>
+        <small>© {new Date().getFullYear()} BuyDo. All rights reserved.</small>
+      </div>
+    </footer>
   );
 }
 
@@ -426,6 +446,7 @@ function PurchaseModal({
       setUpiOpen(true);
       return;
     }
+    const meta = metaBrowserData();
     createOrder.mutate(
       {
         data: {
@@ -441,6 +462,9 @@ function PurchaseModal({
           customerContact: contact,
           customerEmail: isDigital ? orderEmail : undefined,
           address: isDigital ? undefined : address,
+          ...(meta.fbp ? { metaFbp: meta.fbp } : {}),
+          ...(meta.fbc ? { metaFbc: meta.fbc } : {}),
+          ...(meta.sourceUrl ? { metaSourceUrl: meta.sourceUrl } : {}),
         } as OrderInput,
       },
       {
@@ -454,6 +478,7 @@ function PurchaseModal({
             savePendingUpi({ order, endsAt, productId: product.id });
             setUpiOpen(true);
           } else {
+            trackMetaPurchaseOnce(order.id, { value: order.total, contentIds: [order.productId], contentName: order.productName, numItems: order.quantity });
             setConfirmed(order);
           }
         },
@@ -623,6 +648,7 @@ function PurchaseModal({
         onPaid={(paidAt) => {
           clearPendingUpi();
           setUpiOpen(false);
+          trackMetaPurchaseOnce(pendingUpi.id, { value: pendingUpi.total, contentIds: [pendingUpi.productId], contentName: pendingUpi.productName, numItems: pendingUpi.quantity });
           setConfirmed({ ...pendingUpi, status: isDigital ? "Delivered" : "Confirmed", paidAt });
           notifyOrdersChanged();
         }}
@@ -673,6 +699,30 @@ function ProductPage() {
     trackEvent.mutate({ data: { type: "visit", productId: null } });
   }, []);
 
+  // Meta Pixel: product view + product-specific title / description / Open Graph tags.
+  useEffect(() => {
+    if (!product) return;
+    const origin = window.location.origin;
+    const firstImage = product.images?.[0] ?? "";
+    const absoluteImage = firstImage
+      ? (/^https?:\/\//i.test(firstImage) ? firstImage : `${origin}${firstImage.startsWith("/") ? "" : "/"}${firstImage}`)
+      : `${origin}/brand/logo.png`;
+    trackMeta("ViewContent", {
+      content_ids: [product.id],
+      content_name: product.name,
+      content_category: product.category,
+      content_type: "product",
+      value: product.price,
+      currency: "INR",
+    });
+    setPageMeta({
+      title: `${product.name} — BuyDo`,
+      description: (product.description || `Buy ${product.name} at BuyDo with secure UPI payment and fast delivery.`).slice(0, 300),
+      image: absoluteImage,
+      url: `${origin}${window.location.pathname}${window.location.search}`,
+    });
+  }, [product?.id]);
+
   if (isLoading) return <div className="sf-state" role="status"><div className="sf-spinner" /><span>Loading the store</span></div>;
   if (isError || !product) return <div className="sf-state"><Package size={30} /><h2>This product isn't available right now</h2><p>We're updating the store. Please check back in a few minutes.</p></div>;
 
@@ -686,6 +736,16 @@ function ProductPage() {
       return;
     }
     trackEvent.mutate({ data: { type: "click", productId: product.id } });
+    const checkoutValue = product.bundles?.find((bundle) => bundle.quantity === selectedQuantity)?.price ?? product.price * selectedQuantity;
+    trackMeta("InitiateCheckout", {
+      content_ids: [product.id],
+      content_name: product.name,
+      content_type: "product",
+      contents: [{ id: product.id, quantity: selectedQuantity, item_price: Number((checkoutValue / selectedQuantity).toFixed(2)) }],
+      num_items: selectedQuantity,
+      value: checkoutValue,
+      currency: "INR",
+    });
     setCheckoutOpen(true);
   };
   const modes = payModes(product);
@@ -821,14 +881,7 @@ function ProductPage() {
         </section>
       </main>
 
-      <footer className="sf-footer">
-        <div className="sf-footer-in">
-          <img className="sf-footer-logo" src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="BuyDo" />
-          <p>Secure UPI payments and instant digital delivery on every order.</p>
-          <span className="sf-pay"><PayIcon brand="upi" size={22} /> UPI payments only</span>
-          <small>© {new Date().getFullYear()} BuyDo. All rights reserved.</small>
-        </div>
-      </footer>
+      <StoreFooter />
 
       {showSticky && <div className="sf-sticky">
         <div><small>Approx. · billed in INR</small><strong>{displayMoney(product.price)}</strong></div>
@@ -1017,12 +1070,128 @@ function AdminAuthScreen({ onLogin }: { onLogin: () => void }) {
   return <div className="admin-auth-screen"><div className="auth-heading"><img className="auth-logo" src={`${import.meta.env.BASE_URL}brand/logo.png`} alt="BuyDo" /><span className="eyebrow">Restricted workspace</span><h1>Operator sign in</h1><p>Use your admin username and password to manage the storefront, orders, and customer signals.</p><form onSubmit={submit} className="admin-login-form"><label>Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} placeholder="Admin username" /></label><label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Admin password" /></label>{error && <span className="form-error">{error}</span>}<button className="primary-button wide" disabled={pending}>{pending ? "Signing in..." : "Sign in"} <ArrowRight size={17} /></button></form><span className="login-foot"><ShieldCheck size={14} /> Protected by BuyDo admin security</span></div></div>;
 }
 
+const SUPPORT_EMAIL = ((import.meta.env.VITE_SUPPORT_EMAIL as string | undefined) ?? "").trim() || "nikhilchaudharyoffical@gmail.com";
+
+function LegalLayout({ title, kicker, children }: { title: string; kicker: string; children: ReactNode }) {
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    setPageMeta({ title: `${title} — BuyDo`, description: `${title} for BuyDo — payments, delivery, privacy and customer support.` });
+    window.scrollTo({ top: 0 });
+  }, [title]);
+  return (
+    <div className="storefront sf">
+      <AppHeader minimal />
+      <main className="sf-main sf-legal">
+        <nav className="sf-crumbs" aria-label="Breadcrumb">
+          <button type="button" className="sf-crumb-link" onClick={() => navigate("/")}>Home</button>
+          <ChevronRight size={13} />
+          <strong>{title}</strong>
+        </nav>
+        <span className="sf-kicker">{kicker}</span>
+        <h1>{title}</h1>
+        <p className="sf-legal-updated">Last updated: 21 December 2026</p>
+        <div className="sf-legal-body">{children}</div>
+        <p className="sf-legal-contact">Questions, requests or complaints? Email <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>.</p>
+      </main>
+      <StoreFooter />
+    </div>
+  );
+}
+
+function PrivacyPolicyPage() {
+  return (
+    <LegalLayout title="Privacy Policy" kicker="Your data, explained">
+      <p>BuyDo (&quot;we&quot;, &quot;us&quot;, &quot;our&quot;) runs this online store and delivers digital and physical products across India. This policy explains what information we collect when you visit or order from our store, how we use it, and the choices you have.</p>
+
+      <h2>1. Information we collect</h2>
+      <ul>
+        <li><strong>Order details:</strong> your name, phone number, delivery address (for physical products), email address (only when needed for digital delivery or if you choose to provide it), the product you ordered, quantity and order amount.</li>
+        <li><strong>Payment information:</strong> payments are made through UPI apps and your bank. We receive the UPI reference and confirmation status of the payment. We do not collect or store your UPI PIN, card number, CVV or bank credentials.</li>
+        <li><strong>Device identifier:</strong> a random identifier is stored in your browser so you can view your orders and downloads under &quot;My Orders&quot; without creating an account. Only a hashed form of this identifier is stored on our server.</li>
+        <li><strong>Usage and advertising data:</strong> pages you view, buttons you click, and technical data such as IP address, browser user agent, and Meta browser cookies (<code>_fbp</code>, <code>_fbc</code>) when you arrive from or interact with our Meta ads.</li>
+        <li><strong>Support messages:</strong> anything you send us when you contact us for help.</li>
+      </ul>
+
+      <h2>2. How we use your information</h2>
+      <ul>
+        <li>To create, confirm, pack, deliver and support your orders, including providing digital downloads and processing returns or refunds.</li>
+        <li>To prevent fraud, verify payments and keep our store secure.</li>
+        <li>To understand how our store is used through aggregated, first-party visit and order statistics.</li>
+        <li>To measure and improve our advertising on Meta platforms (Facebook and Instagram) and show relevant ads to people who may be interested in our products.</li>
+        <li>To comply with applicable Indian laws, including tax and consumer protection requirements.</li>
+      </ul>
+
+      <h2>3. Meta Pixel and Conversions API</h2>
+      <p>We use the Meta Pixel and the Meta Conversions API to measure the results of our ads and improve them. When you visit the store or complete an order, we and Meta may receive event data such as page views, product views, checkout starts and purchases, together with the order value and currency (INR).</p>
+      <p>For server-side measurement, we send Meta the order details together with identifiers that are hashed with SHA-256 before sending (phone number, email address if provided, and name), plus browser cookie identifiers, IP address and user agent. Meta uses this data to match events to ad interactions and to report aggregated conversion statistics. We do not send your UPI PIN, bank details or any sensitive financial information to Meta.</p>
+      <p>You can control personalised advertising through your Meta ad settings at <a href="https://www.facebook.com/adpreferences" target="_blank" rel="noreferrer noopener">facebook.com/adpreferences</a> and learn more at <a href="https://www.facebook.com/privacy/policy" target="_blank" rel="noreferrer noopener">Meta&apos;s Privacy Policy</a>. You can also block cookies in your browser; essential checkout features may still work, but ad measurement may be affected.</p>
+
+      <h2>4. Cookies and local storage</h2>
+      <p>We use browser local storage for essential store functions (your device identifier, saved checkout progress and completed-purchase flags). Meta may set its own cookies when the Pixel loads. We do not use third-party advertising networks other than Meta.</p>
+
+      <h2>5. Sharing and service providers</h2>
+      <p>We share information only with providers that help us run the store: our hosting and backend infrastructure providers (Vercel, Render, our database and file-storage provider), Meta Platforms for advertising measurement, and UPI/banking partners for payment confirmation. We may also disclose information if required by law or to protect our rights. We do not sell your personal information.</p>
+
+      <h2>6. Retention and security</h2>
+      <p>Order records are kept as long as needed to fulfil orders, handle returns and meet legal obligations. We use reasonable technical and organisational safeguards, including encrypted connections and hashed identifiers. No method of transmission or storage is completely secure, so please keep your device and browser safe.</p>
+
+      <h2>7. Your rights</h2>
+      <p>You can ask us to access, correct or delete your personal information, or to stop using it for advertising measurement, by emailing us at the address below. We will respond within a reasonable time and may need to verify your request before acting on it. You may also have rights under applicable Indian data protection law.</p>
+
+      <h2>8. Children</h2>
+      <p>Our store is not directed to children under 13, and we do not knowingly collect personal information from children. If you believe a child has provided us information, please contact us so we can remove it.</p>
+
+      <h2>9. Changes to this policy</h2>
+      <p>We may update this policy from time to time. The updated version will be posted on this page with a new &quot;Last updated&quot; date.</p>
+    </LegalLayout>
+  );
+}
+
+function TermsPage() {
+  return (
+    <LegalLayout title="Terms, Refunds & Contact" kicker="The simple rules of buying from BuyDo">
+      <h2>1. About BuyDo</h2>
+      <p>BuyDo is an Indian online store selling digital products and physical products. By placing an order on this website you agree to these terms. You must be at least 18 years old, or have permission from a parent or guardian, to place an order.</p>
+
+      <h2>2. Orders and pricing</h2>
+      <p>All orders and payments are processed in Indian Rupees (INR). Prices shown in other currencies are approximate display conversions; your bank or UPI app may apply its own exchange rate. We try to display accurate prices, stock and product details, and we may cancel an order if a product is unavailable or a pricing error is obvious. You will not be charged for a cancelled order.</p>
+
+      <h2>3. Payment</h2>
+      <p>Payments are accepted by UPI only. An order is confirmed once we receive and verify the payment. Each UPI order carries a unique payment reference and a limited payment window; unpaid orders are cancelled automatically. If money is received for an order that was cancelled or cannot be matched, we will contact you or refund it.</p>
+
+      <h2>4. Digital products and downloads</h2>
+      <p>Digital products are delivered instantly after payment is confirmed and can be downloaded from &quot;My Orders&quot; on the device used to place the order. Access is for your personal use and may be subject to a download limit. You agree not to copy, resell, share or redistribute digital files without our written permission.</p>
+      <p>Because digital products are delivered immediately and cannot be returned, all sales of digital products are final and refunds are not available, except where there is a technical problem that prevents you from downloading a file you paid for and we cannot fix it. In that case, contact us within 7 days of purchase.</p>
+
+      <h2>5. Physical products, delivery and returns</h2>
+      <p>Delivery estimates are shown on each product page and at checkout: usually about 5 days after UPI payment and about 10 days for cash on delivery. These are estimates, not guarantees. Physical products can be returned within 7 days of delivery if they are unused, undamaged and in their original condition. To start a return, contact us with your order number. Refunds for approved returns are sent to the UPI ID you provide. Return shipping may be your responsibility unless the product arrived damaged or incorrect.</p>
+
+      <h2>6. Cancellations</h2>
+      <p>You can cancel an unpaid order from &quot;My Orders&quot; or by contacting us. Once a digital product has been delivered, or a physical order has been shipped, it cannot be cancelled.</p>
+
+      <h2>7. Acceptable use</h2>
+      <p>You agree not to misuse the store, attempt to interfere with its security or payment verification, place fraudulent orders, or use the store for any unlawful purpose.</p>
+
+      <h2>8. Limitation of liability</h2>
+      <p>We work hard to keep the store available and accurate, but we do not guarantee uninterrupted or error-free access. To the extent permitted by law, our total liability for any order is limited to the amount you paid for that order. Nothing in these terms limits rights you have under Indian consumer protection law.</p>
+
+      <h2>9. Governing law</h2>
+      <p>These terms are governed by the laws of India, and disputes are subject to the jurisdiction of the courts where the business operates.</p>
+
+      <h2>10. Contact us</h2>
+      <p>For order help, returns, refunds, privacy requests or any complaint, email us at <a href={`mailto:${SUPPORT_EMAIL}`}>{SUPPORT_EMAIL}</a>. We aim to respond within 2 business days. Please include your order number so we can help faster.</p>
+    </LegalLayout>
+  );
+}
+
 function Router() {
-  return <ErrorBoundary><Switch><Route path="/" component={ProductPage} /><Route path="/admin" component={BuyDoAdmin} /><Route component={NotFound} /></Switch></ErrorBoundary>;
+  return <ErrorBoundary><Switch><Route path="/" component={ProductPage} /><Route path="/privacy" component={PrivacyPolicyPage} /><Route path="/terms" component={TermsPage} /><Route path="/admin" component={BuyDoAdmin} /><Route component={NotFound} /></Switch></ErrorBoundary>;
 }
 
 export default function App() {
   useEffect(() => {
+    // Meta Pixel loads on storefront pages only, never in the admin dashboard.
+    if (!window.location.pathname.startsWith("/admin")) initMetaPixel();
     const ping = () => {
       void fetch("/api/healthz", { cache: "no-store" }).catch(() => undefined);
     };

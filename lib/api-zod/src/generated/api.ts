@@ -279,7 +279,10 @@ export const CreateOrderBody = zod.object({
   "customerName": zod.string().min(1),
   "customerContact": zod.string().min(createOrderBodyCustomerContactMin),
   "customerEmail": zod.string().email().optional(),
-  "address": zod.string().min(createOrderBodyAddressMin).optional()
+  "address": zod.string().min(createOrderBodyAddressMin).optional(),
+  "metaFbp": zod.string().max(300).optional(),
+  "metaFbc": zod.string().max(300).optional(),
+  "metaSourceUrl": zod.string().max(600).optional()
 })
 
 export const CreateOrderResponse = zod.object({

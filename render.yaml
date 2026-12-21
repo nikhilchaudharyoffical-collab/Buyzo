@@ -38,3 +38,13 @@ services:
         sync: false
       - key: IG_BOT_TOKEN
         sync: false
+      # Meta ads: same Pixel/Dataset ID as VITE_META_PIXEL_ID on the frontend, plus a Conversions API access token.
+      - key: META_PIXEL_ID
+        sync: false
+      - key: META_CAPI_ACCESS_TOKEN
+        sync: false
+      # Optional: Graph API version (defaults to v23.0) and a test event code while testing in Events Manager.
+      - key: META_GRAPH_API_VERSION
+        sync: false
+      - key: META_TEST_EVENT_CODE
+        sync: false

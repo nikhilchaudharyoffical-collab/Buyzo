@@ -8,6 +8,7 @@ import {
   db,
   ordersTable,
   productsTable,
+  type MetaTracking,
 } from "@workspace/db";
 import {
   CreateProductBody,
@@ -26,6 +27,7 @@ import { rateLimit } from "../lib/rateLimit";
 import { DAY_MS, istDay } from "../lib/time";
 import { getDisplayCurrency } from "../lib/settings";
 import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
+import { metaCapiEnabled } from "../lib/meta-capi";
 
 const router: IRouter = Router();
 const analyticsId = "summary";
@@ -271,6 +273,7 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE products ADD COLUMN IF NOT EXISTS sizes text[] NOT NULL DEFAULT ARRAY[]::text[]`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS color text`);
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS size text`);
+    await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS meta_tracking jsonb`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS store_settings (key text PRIMARY KEY, value text NOT NULL)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_audit (id text PRIMARY KEY, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL)`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS orders_device_hash_idx ON orders (device_hash)`);
@@ -512,6 +515,21 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
   }
 
   const input = parsed.data;
+  const { metaFbp, metaFbc, metaSourceUrl, ...orderFields } = input;
+  // Client context for the server-side Meta Purchase event (never trusted for pricing).
+  const firstHeader = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value)?.split(",")[0]?.trim();
+  const clientIp = firstHeader(req.headers["cf-connecting-ip"] as string | undefined) || firstHeader(req.headers["x-forwarded-for"]) || req.ip || "";
+  const userAgent = typeof req.headers["user-agent"] === "string" ? req.headers["user-agent"] : "";
+  const trackForMeta = metaCapiEnabled();
+  const metaTracking: MetaTracking | null = metaFbp || metaFbc || metaSourceUrl || trackForMeta
+    ? {
+        ...(metaFbp ? { fbp: metaFbp.slice(0, 300) } : {}),
+        ...(metaFbc ? { fbc: metaFbc.slice(0, 300) } : {}),
+        ...(metaSourceUrl ? { sourceUrl: metaSourceUrl.slice(0, 600) } : {}),
+        ...(trackForMeta && clientIp ? { clientIp: clientIp.slice(0, 100) } : {}),
+        ...(trackForMeta && userAgent ? { userAgent: userAgent.slice(0, 500) } : {}),
+      }
+    : null;
   try {
     const row = await db.transaction(async (tx) => {
       if (input.quantity > 10) throw new OrderError(400, "You can order up to 10 units at a time");
@@ -592,7 +610,7 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
         .insert(ordersTable)
         .values({
           id: `BD-${Date.now()}-${randomUUID().slice(0, 8)}`,
-          ...input,
+          ...orderFields,
           productName: product.name,
           address: isDigital ? "Digital delivery" : (input.address ?? ""),
           customerEmail: isDigital ? input.customerEmail?.trim().toLowerCase() : null,
@@ -607,6 +625,7 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
           transactionId: isUpi ? newTransactionId() : null,
           payablePaise,
           deviceHash: deviceHashFrom(req.headers["x-device-id"]),
+          metaTracking,
         })
         .returning();
       return createdOrder;

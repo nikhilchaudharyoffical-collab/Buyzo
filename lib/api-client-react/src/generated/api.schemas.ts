@@ -197,6 +197,10 @@ export interface OrderInput {
   customerEmail?: string;
   /** @minLength 5 */
   address?: string;
+  /** Meta Pixel browser cookie, used by the server-side Conversions API. */
+  metaFbp?: string;
+  metaFbc?: string;
+  metaSourceUrl?: string;
 }
 
 export type OrderUpdateStatus = typeof OrderUpdateStatus[keyof typeof OrderUpdateStatus];

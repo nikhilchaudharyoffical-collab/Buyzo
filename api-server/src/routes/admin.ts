@@ -7,6 +7,7 @@ import { requireAdminAuth } from "./store";
 import { DAY_MS, istDay, istHour, istLabel, istWeekday } from "../lib/time";
 import { randomUUID } from "node:crypto";
 import { supabaseSignedUploadUrl } from "../lib/supabase-storage";
+import { sendMetaPurchase } from "../lib/meta-capi";
 
 const router: IRouter = Router();
 router.use(requireAdminAuth);
@@ -190,6 +191,7 @@ router.post("/payments/:id/assign", async (req, res) => {
     return;
   }
   await fulfillDigitalOrder(orderId);
+  void sendMetaPurchase(orderId);
   res.json({ ok: true });
 });
 
