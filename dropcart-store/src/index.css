@@ -2831,3 +2831,244 @@ body { background: var(--ed-paper); color: var(--ed-ink); font-family: var(--ed-
   .sf .upi-card .upi-wait { display: none; }
   .sf .upi-card .upi-actions button { min-height: 38px; }
 }
+
+/* =====================================================================
+   STOREFRONT PRODUCT REFINEMENTS
+   Mobile order (image → details → actions → buy panel), single-image
+   gallery, free-preview modal and the hidden checkout email field.
+   ===================================================================== */
+
+/* ---------- Mobile product order: product first, price later ---------- */
+@media (max-width: 960px) {
+  .sf .sf-product { grid-template-columns: minmax(0, 1fr); }
+  /* Let the stage and the digital actions sit directly in the product grid so they can be ordered. */
+  .sf .sf-product > .sf-gallery { display: contents; }
+  .sf .sf-product > .sf-gallery .sf-stage { order: 1; }
+  .sf .sf-product > .sf-product-intro { order: 2; }
+  .sf .sf-product > .sf-gallery .sf-digital-actions { order: 3; margin-top: 0; }
+  .sf .sf-product > .sf-buy { order: 4; }
+}
+
+/* ---------- Single-image gallery ---------- */
+.sf .sf-gallery.single-image { grid-template-columns: minmax(0, 1fr); }
+.sf .sf-gallery.single-image .sf-stage { width: 100%; }
+
+/* ---------- Checkout: email input is hidden (orders/delivery run through My Orders) ---------- */
+.sf .co-email-field { display: none !important; }
+
+/* ---------- Free-preview modal (on demand, full-screen blur backdrop) ---------- */
+.sf-preview-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: grid;
+  place-items: center;
+  padding: clamp(12px, 3vw, 32px);
+  background: rgba(18, 16, 12, .58);
+  -webkit-backdrop-filter: blur(16px) saturate(.85);
+  backdrop-filter: blur(16px) saturate(.85);
+  animation: sf-preview-fade .22s ease both;
+  overscroll-behavior: contain;
+}
+.sf-preview-modal {
+  display: flex;
+  flex-direction: column;
+  width: min(1040px, 100%);
+  height: min(92vh, 980px);
+  height: min(92dvh, 980px);
+  max-height: 100%;
+  overflow: hidden;
+  border: 1px solid rgba(216, 204, 184, .9);
+  border-radius: 6px;
+  background: var(--ed-card);
+  color: var(--ed-ink);
+  box-shadow: 0 44px 110px -30px rgba(8, 7, 5, .7), 0 1px 0 rgba(255, 255, 255, .8) inset;
+  animation: sf-preview-pop .26s cubic-bezier(.2, .9, .3, 1) both;
+}
+.sf-preview-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid var(--ed-line-soft);
+  background: var(--ed-card);
+}
+.sf-preview-title { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.sf-preview-title span {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--ed-brass-ink);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+.sf-preview-title strong {
+  color: var(--ed-ink);
+  font-family: var(--ed-serif);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -.01em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sf-preview-count {
+  flex: none;
+  color: var(--ed-muted);
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sf-preview-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--ed-line);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--ed-ink);
+  transition: background .18s ease, color .18s ease, border-color .18s ease;
+}
+.sf-preview-close:hover { background: var(--ed-ink); border-color: var(--ed-ink); color: var(--ed-paper); }
+.sf-preview-stage {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 50% 42%, rgba(255, 253, 249, .82), transparent 68%),
+    var(--ed-paper-deep);
+  touch-action: pan-y;
+}
+.sf-preview-stage img {
+  position: absolute;
+  inset: 18px;
+  width: calc(100% - 36px);
+  height: calc(100% - 36px);
+  object-fit: contain;
+  object-position: center;
+  border-radius: 2px;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 18px 34px rgba(28, 26, 22, .22));
+  animation: sf-preview-page .22s ease both;
+}
+.sf-preview-arrow {
+  position: absolute;
+  top: 50%;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  transform: translateY(-50%);
+  border: 1px solid var(--ed-line);
+  border-radius: 2px;
+  background: rgba(252, 249, 242, .94);
+  color: var(--ed-ink);
+  box-shadow: 0 10px 24px -14px rgba(28, 26, 22, .5);
+  transition: background .2s ease, color .2s ease, border-color .2s ease;
+}
+.sf-preview-arrow.prev { left: 18px; }
+.sf-preview-arrow.next { right: 18px; }
+.sf-preview-arrow:hover { background: var(--ed-forest); border-color: var(--ed-forest); color: #F6F1E7; }
+.sf-preview-foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 18px;
+  border-top: 1px solid var(--ed-line-soft);
+  background: var(--ed-card);
+}
+.sf-preview-pages {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 8px;
+  min-width: 0;
+  overflow-x: auto;
+  padding-bottom: 2px;
+  scrollbar-width: none;
+}
+.sf-preview-pages::-webkit-scrollbar { display: none; }
+.sf-preview-pages button {
+  flex: 0 0 auto;
+  padding: 8px 13px;
+  border: 1px solid var(--ed-line);
+  border-radius: 2px;
+  background: transparent;
+  color: var(--ed-muted);
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  transition: border-color .18s ease, color .18s ease, background .18s ease;
+}
+.sf-preview-pages button:hover { border-color: var(--ed-ink); color: var(--ed-ink); }
+.sf-preview-pages button.active { border-color: var(--ed-forest); background: var(--ed-forest); color: #F7F2E8; font-weight: 700; }
+.sf-preview-buy {
+  flex: 0 0 auto;
+  min-height: 48px;
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 0 18px;
+  border: 1px solid var(--ed-forest);
+  border-radius: 3px;
+  background: var(--ed-forest);
+  color: #F7F2E8;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  transition: background .2s ease, border-color .2s ease;
+}
+.sf-preview-buy:hover { background: var(--ed-forest-deep); border-color: var(--ed-forest-deep); }
+@keyframes sf-preview-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes sf-preview-pop { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
+@keyframes sf-preview-page { from { opacity: 0; transform: scale(.985); } to { opacity: 1; transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) {
+  .sf-preview-layer, .sf-preview-modal, .sf-preview-stage img { animation: none; }
+}
+@media (max-width: 640px) {
+  .sf-preview-layer { padding: 0; }
+  .sf-preview-modal {
+    width: 100%;
+    height: 100vh;
+    height: 100dvh;
+    max-height: none;
+    border: 0;
+    border-radius: 0;
+  }
+  .sf-preview-head {
+    gap: 10px;
+    padding: 12px 14px;
+    padding-top: max(12px, env(safe-area-inset-top));
+  }
+  .sf-preview-title strong { font-size: 17px; }
+  .sf-preview-count { font-size: 9px; letter-spacing: .1em; }
+  .sf-preview-close { width: 38px; height: 38px; }
+  .sf-preview-stage img { inset: 10px; width: calc(100% - 20px); height: calc(100% - 20px); }
+  .sf-preview-arrow { width: 40px; height: 40px; }
+  .sf-preview-arrow.prev { left: 10px; }
+  .sf-preview-arrow.next { right: 10px; }
+  .sf-preview-foot {
+    gap: 10px;
+    padding: 10px 14px calc(12px + env(safe-area-inset-bottom));
+  }
+  .sf-preview-pages { flex-basis: 100%; }
+  .sf-preview-buy { width: 100%; margin-left: 0; }
+}

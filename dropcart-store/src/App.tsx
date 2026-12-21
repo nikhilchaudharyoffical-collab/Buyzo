@@ -168,63 +168,26 @@ function BogoSticker({ className = "" }: { className?: string }) {
 }
 
 function ProductGallery({ product, onBuy, onPreview }: { product: Product; onBuy: () => void; onPreview: () => void }) {
-  const [active, setActive] = useState(0);
-  const touchStartX = useState({ current: 0 })[0];
   const discountPercent = Math.round((1 - product.price / product.compareAtPrice) * 100);
   const isDigital = product.productType === "digital";
-  const previewPages = isDigital ? product.previewImages.slice(0, product.previewPageCount) : [];
-  const count = product.images.length + previewPages.length;
-  const previewIndex = active - product.images.length;
-  const isPreview = isDigital && previewIndex >= 0 && previewIndex < previewPages.length;
-
-  const goTo = (index: number) => setActive(((index % count) + count) % count);
-  const onTouchStart = (event: TouchEvent) => { touchStartX.current = event.touches[0].clientX; };
-  const onTouchEnd = (event: TouchEvent) => {
-    const deltaX = event.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(deltaX) < 40) return;
-    goTo(deltaX < 0 ? active + 1 : active - 1);
-  };
+  // Only the product's own thumbnail is shown here. Free-preview pages live behind the Free Preview button.
+  const hasPreview = isDigital && product.previewImages.slice(0, product.previewPageCount).length > 0;
 
   return (
-    <div className={`sf-gallery${count > 1 ? "" : " single-image"}`}>
-      {count > 1 && (
-        <div className="sf-thumbs" role="tablist" aria-label="Product photos">
-          {product.images.map((image, index) => (
-            <button key={`photo-${image}-${index}`} type="button" role="tab" aria-selected={active === index} aria-label={`Photo ${index + 1}`} className={active === index ? "active" : ""} onClick={() => setActive(index)}>
-              <img src={image} alt="" loading="lazy" />
-            </button>
-          ))}
-          {isDigital && previewPages.map((_, index) => (
-            <button key={`preview-thumb-${index}`} type="button" role="tab" aria-selected={active === product.images.length + index} aria-label={`Free preview page ${index + 1}`} className={active === product.images.length + index ? "active" : ""} onClick={() => setActive(product.images.length + index)}>
-              <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${index}`} alt="" loading="lazy" />
-            </button>
-          ))}
-        </div>
-      )}
-      <div className="sf-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        {isPreview ? (
-          <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${previewIndex}`} alt={`${product.name}, free preview page ${previewIndex + 1}`} />
-        ) : (
-          <img src={product.images[active]} alt={`${product.name}, photo ${active + 1} of ${count}`} />
-        )}
-        {!isPreview && discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
-        {!isPreview && <span className="sf-new">{isPreview ? "Free preview" : "Just dropped"}</span>}
-        {count > 1 && (
-          <>
-            <button type="button" className="sf-arrow prev" aria-label="Previous photo" onClick={() => goTo(active - 1)}><ChevronLeft size={20} /></button>
-            <button type="button" className="sf-arrow next" aria-label="Next photo" onClick={() => goTo(active + 1)}><ChevronRight size={20} /></button>
-            <div className="sf-dots" aria-hidden="true">
-              {Array.from({ length: count }, (_, index) => <i key={`dot-${index}`} className={active === index ? "active" : ""} />)}
-            </div>
-          </>
-        )}
+    <div className="sf-gallery single-image">
+      <div className="sf-stage">
+        <img src={product.images[0]} alt={product.name} />
+        {discountPercent > 0 && <span className="sf-off">{discountPercent}% off</span>}
+        <span className="sf-new">Just dropped</span>
       </div>
       {isDigital && (
         <div className="sf-digital-actions">
-          <button type="button" className="sf-preview-btn" onClick={onPreview}>
-            <BookOpen size={18} />
-            <span>Free Preview</span>
-          </button>
+          {hasPreview && (
+            <button type="button" className="sf-preview-btn" onClick={onPreview}>
+              <BookOpen size={18} />
+              <span>Free Preview</span>
+            </button>
+          )}
           <button type="button" className="sf-cta" onClick={onBuy}>
             Buy Now
             <ArrowRight size={17} />
@@ -235,33 +198,78 @@ function ProductGallery({ product, onBuy, onPreview }: { product: Product; onBuy
   );
 }
 
-function DigitalPreviewGallery({ product, onBuy }: { product: Product; onBuy: () => void }) {
+function DigitalPreviewModal({ product, onClose, onBuy }: { product: Product; onClose: () => void; onBuy: () => void }) {
   const pages = product.previewImages.slice(0, product.previewPageCount);
   const [active, setActive] = useState(0);
   const touchStartX = useRef(0);
-  if (!pages.length) return null;
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const hasPages = pages.length > 0;
+
+  useEffect(() => {
+    closeRef.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+      if (!hasPages) return;
+      if (event.key === "ArrowLeft") setActive((index) => (index - 1 + pages.length) % pages.length);
+      if (event.key === "ArrowRight") setActive((index) => (index + 1) % pages.length);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [hasPages, onClose, pages.length]);
+
+  if (!hasPages) return null;
   const goTo = (index: number) => setActive(((index % pages.length) + pages.length) % pages.length);
   const onTouchStart = (event: TouchEvent) => { touchStartX.current = event.touches[0].clientX; };
   const onTouchEnd = (event: TouchEvent) => {
     const deltaX = event.changedTouches[0].clientX - touchStartX.current;
-    if (Math.abs(deltaX) < 40) return;
+    if (Math.abs(deltaX) < 40 || pages.length < 2) return;
     goTo(active + (deltaX < 0 ? 1 : -1));
   };
+
   return (
-    <section className="sf-book-preview" aria-label="Free book preview">
-      <div className="sf-book-preview-copy"><span><BookOpen size={16} /> FREE PREVIEW</span><strong>Read a few pages before you buy</strong><small>Page {active + 1} of {pages.length}</small></div>
-      <div className="sf-book-preview-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
-        <img src={`/api/products/${encodeURIComponent(product.id)}/preview/${active}`} alt={`${product.name}, free preview page ${active + 1}`} />
-        {pages.length > 1 && <>
-          <button type="button" className="sf-book-preview-arrow prev" onClick={() => goTo(active - 1)} aria-label="Previous preview page"><ChevronLeft size={19} /></button>
-          <button type="button" className="sf-book-preview-arrow next" onClick={() => goTo(active + 1)} aria-label="Next preview page"><ChevronRight size={19} /></button>
-        </>}
+    <div
+      className="sf-preview-layer"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`${product.name} free preview`}
+      onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
+    >
+      <div className="sf-preview-modal">
+        <header className="sf-preview-head">
+          <div className="sf-preview-title">
+            <span><BookOpen size={15} /> Free Preview</span>
+            <strong>{product.name}</strong>
+          </div>
+          <span className="sf-preview-count">Page {active + 1} / {pages.length}</span>
+          <button ref={closeRef} type="button" className="sf-preview-close" onClick={onClose} aria-label="Close free preview"><X size={20} /></button>
+        </header>
+        <div className="sf-preview-stage" onTouchStart={onTouchStart} onTouchEnd={onTouchEnd}>
+          <img key={active} src={`/api/products/${encodeURIComponent(product.id)}/preview/${active}`} alt={`${product.name}, free preview page ${active + 1}`} />
+          {pages.length > 1 && <>
+            <button type="button" className="sf-preview-arrow prev" onClick={() => goTo(active - 1)} aria-label="Previous preview page"><ChevronLeft size={22} /></button>
+            <button type="button" className="sf-preview-arrow next" onClick={() => goTo(active + 1)} aria-label="Next preview page"><ChevronRight size={22} /></button>
+          </>}
+        </div>
+        <footer className="sf-preview-foot">
+          {pages.length > 1 && (
+            <div className="sf-preview-pages" aria-label="Choose a preview page">
+              {pages.map((_, index) => (
+                <button type="button" key={index} className={index === active ? "active" : ""} onClick={() => setActive(index)} aria-label={`Show preview page ${index + 1}`} aria-pressed={index === active}>Page {index + 1}</button>
+              ))}
+            </div>
+          )}
+          <button type="button" className="sf-preview-buy" onClick={onBuy}>Buy the full e-book · {money(product.price)} <ArrowRight size={17} /></button>
+        </footer>
       </div>
-      {pages.length > 1 && <div className="sf-book-preview-pages" aria-label="Choose a preview page">{pages.map((_, index) =>
-        <button type="button" key={index} className={index === active ? "active" : ""} onClick={() => setActive(index)} aria-label={`Show preview page ${index + 1}`} aria-pressed={index === active}>Page {index + 1}</button>,
-      )}</div>}
-      <button type="button" className="sf-book-preview-buy" onClick={onBuy}>Buy the full e-book · {money(product.price)} <ArrowRight size={17} /></button>
-    </section>
+    </div>
   );
 }
 
@@ -386,6 +394,9 @@ function PurchaseModal({
   const trackEvent = useTrackAnalyticsEvent();
   const isUpi = payment === OrderInputPaymentMethod.UPI;
   const isDigital = product.productType === "digital";
+  // Checkout no longer asks for an email, but the API still needs a valid address for digital orders.
+  // A reserved .invalid address passes validation without ever receiving mail; downloads stay in My Orders.
+  const orderEmail = email.trim() || `${contact.trim() || "guest"}@myorders.buydo.invalid`;
   const subtotal = product.bundles?.find((bundle) => bundle.quantity === quantity)?.price ?? product.price * quantity;
   const freeQuantity = isDigital ? 0 : (product.bogoEnabled ? quantity : 0); // Buy 1 Get 1: one free unit for every unit bought
   const maxQuantity = isDigital ? 1 : Math.max(1, product.bogoEnabled ? Math.floor(product.stock / 2) : product.stock);
@@ -410,7 +421,7 @@ function PurchaseModal({
       pendingUpi.quantity === quantity &&
       pendingUpi.customerName === name.trim() &&
       pendingUpi.customerContact === contact.trim() &&
-      (isDigital ? pendingUpi.customerEmail === email.trim() : pendingUpi.address === address.trim())
+      (isDigital ? pendingUpi.customerEmail === orderEmail : pendingUpi.address === address.trim())
     ) {
       setUpiOpen(true);
       return;
@@ -428,7 +439,7 @@ function PurchaseModal({
           deliveryDate,
           customerName: name,
           customerContact: contact,
-          customerEmail: isDigital ? email.trim() : undefined,
+          customerEmail: isDigital ? orderEmail : undefined,
           address: isDigital ? undefined : address,
         } as OrderInput,
       },
@@ -556,7 +567,7 @@ function PurchaseModal({
                 <label>Full name<input required value={name} onChange={(event) => setName(event.target.value)} placeholder="Your name" /></label>
                 <label>Phone number<input required type="tel" inputMode="numeric" pattern="[0-9]{10}" maxLength={10} value={contact} onChange={(event) => setContact(event.target.value.replace(/\D/g, "").slice(0, 10))} placeholder="10-digit mobile number" /></label>
               </div>
-              <label>Email for download access<input required type="email" value={email} onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@example.com" /></label>
+              <label className="co-email-field">Email for download access<input type="email" value={email} onChange={(event) => setEmail(event.target.value.trim())} placeholder="you@example.com" /></label>
               <div className="order-total"><span>Subtotal</span><strong>{money(subtotal)}</strong></div>
               <button className="primary-button wide">Continue to payment <ArrowRight size={17} /></button>
             </form>
@@ -803,7 +814,7 @@ function ProductPage() {
             </details>
             <details>
               <summary>Do I need to create an account?<ChevronRight size={16} /></summary>
-              <p>No account needed. Just provide your name, phone number, and email during checkout. Your purchases are linked to your device and phone number.</p>
+              <p>No account needed. Just provide your name and phone number during checkout. Your purchases are linked to your device and phone number.</p>
             </details>
             </div>
           </div>
@@ -827,7 +838,11 @@ function ProductPage() {
         </div>
       </div>}
       {showPreview && isDigitalProduct && (
-        <DigitalPreviewGallery product={product} onBuy={openCheckout} />
+        <DigitalPreviewModal
+          product={product}
+          onClose={() => setShowPreview(false)}
+          onBuy={() => { setShowPreview(false); openCheckout(); }}
+        />
       )}
       {isCheckoutOpen && <PurchaseModal product={product} initialQuantity={selectedQuantity} selectedColor={selectedColor || undefined} selectedSize={selectedSize || undefined} onClose={() => setCheckoutOpen(false)} />}
     </div>
