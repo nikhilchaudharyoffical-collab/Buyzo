@@ -294,7 +294,7 @@ export function UpiPaymentCard({
                     </dd>
                   </div>
                 </dl>
-                <p className="upi-secure">Pay the exact whole-rupee amount shown. It is pre-filled in the app and is used to match your payment.</p>
+                <p className="upi-secure">Pay the exact amount shown (including paise). It is pre-filled in the app and is used to match your payment.</p>
 
                 <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>
               </>

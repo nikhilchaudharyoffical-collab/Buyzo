@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { Router, type IRouter } from "express";
-import { and, desc, eq, gt, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
 import {
   analyticsTable,
   analyticsDailyTable,
@@ -500,7 +500,10 @@ class OrderError extends Error {
     super(message);
   }
 }
-const UPI_FALLBACK_OFFSET_PAISE = 100;
+// Each UPI order gets a unique amount with paise decimals (e.g. ₹199.01 to ₹199.99),
+// so the exact amount paid identifies the order and no two unpaid orders clash.
+const UPI_AMOUNT_OFFSET_MIN_PAISE = 1;   // ₹0.01
+const UPI_AMOUNT_OFFSET_MAX_PAISE = 99;  // ₹0.99
 const UPI_AMOUNT_HOLD_MS = 40 * 60_000;
 const TXN_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const newTransactionId = () => "BD" + Array.from(randomBytes(10), (b) => TXN_ALPHABET[b % 32]).join("");
@@ -577,24 +580,34 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
       if (isUpi) {
         const basePaise = Math.round(total * 100);
         if (basePaise <= 0) throw new OrderError(400, "UPI payment requires a price of at least ₹1.");
-        const amounts = basePaise > UPI_FALLBACK_OFFSET_PAISE
-          ? [basePaise, basePaise - UPI_FALLBACK_OFFSET_PAISE]
-          : [basePaise];
-        for (const amount of [...amounts].sort((a, b) => a - b)) {
-          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`upi-amount:${amount}`}))`);
+
+        // Candidate amounts: base price + 1 to 99 paise (e.g. ₹199.01 to ₹199.99).
+        // Shuffle so consecutive orders pick different decimals instead of always starting at .01.
+        const candidateCount = UPI_AMOUNT_OFFSET_MAX_PAISE - UPI_AMOUNT_OFFSET_MIN_PAISE + 1;
+        const candidates = Array.from({ length: candidateCount }, (_, i) => basePaise + UPI_AMOUNT_OFFSET_MIN_PAISE + i);
+        for (let i = candidates.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [candidates[i], candidates[j]] = [candidates[j], candidates[i]];
         }
-        const taken = await tx
-          .select({ paise: ordersTable.payablePaise })
-          .from(ordersTable)
-          .where(and(
-            eq(ordersTable.paymentMethod, "UPI"),
-            inArray(ordersTable.payablePaise, amounts),
-            gt(ordersTable.createdAt, new Date(now.getTime() - UPI_AMOUNT_HOLD_MS)),
-          ));
-        const used = new Set(taken.map((row) => row.paise));
-        payablePaise = amounts.find((amount) => !used.has(amount)) ?? null;
+
+        for (const amount of candidates) {
+          await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`upi-amount:${amount}`}))`);
+          const taken = await tx
+            .select({ paise: ordersTable.payablePaise })
+            .from(ordersTable)
+            .where(and(
+              eq(ordersTable.paymentMethod, "UPI"),
+              eq(ordersTable.payablePaise, amount),
+              gt(ordersTable.createdAt, new Date(now.getTime() - UPI_AMOUNT_HOLD_MS)),
+            ));
+          if (!taken.length) {
+            payablePaise = amount;
+            break;
+          }
+        }
+
         if (payablePaise === null) {
-          throw new OrderError(409, "Both payment amounts are in use. Please try again in a few minutes.");
+          throw new OrderError(409, "All payment amounts are in use. Please try again in a few minutes.");
         }
         total = payablePaise / 100;
       }

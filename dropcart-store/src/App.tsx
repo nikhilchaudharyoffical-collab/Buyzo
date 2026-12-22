@@ -65,7 +65,7 @@ import { MyOrdersButton } from "@/components/my-orders";
 import { ReviewsSection } from "@/components/reviews";
 import { useReviews } from "@/lib/reviews";
 import { deviceHeaders, notifyOrdersChanged } from "@/lib/device";
-import { initMetaPixel, metaBrowserData, setPageMeta, trackMeta, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
+import { initMetaPixel, metaBrowserData, setPageMeta, setRobotsMeta, trackMeta, trackMetaPurchaseOnce } from "@/lib/meta-pixel";
 import { UPI_WINDOW_SECONDS } from "@/lib/upi";
 import { AdminApp as BuyDoAdmin } from "@/admin/AdminApp";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -77,6 +77,26 @@ const queryClient = new QueryClient();
 const basePath = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 const money = (value: number) => `₹${value.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`;
+
+// Keeps meta descriptions within Google's ~160 character display limit (cuts at a sentence or word boundary).
+const toMetaDescription = (text: string, max = 160) => {
+  const clean = text.replace(/\s+/g, " ").trim();
+  if (clean.length <= max) return clean;
+  const cut = clean.slice(0, max + 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  const candidate = (lastSpace > 0 ? cut.slice(0, lastSpace) : clean.slice(0, max)).trim();
+  const sentenceEnd = Math.max(candidate.lastIndexOf(". "), candidate.lastIndexOf("! "), candidate.lastIndexOf("? "));
+  if (sentenceEnd >= 90) return candidate.slice(0, sentenceEnd + 1).trim();
+  return `${candidate.replace(/[\s,;:–—-]+$/, "")}…`;
+};
+
+// Absolute canonical URL for a storefront path (no query string, trailing slash only on home).
+const storefrontUrl = (pathname: string) => {
+  const origin = window.location.origin;
+  const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+  const cleanPath = pathname.replace(/\/+$/, "");
+  return `${origin}${base}${cleanPath || "/"}`;
+};
 const formatDate = (date: string | Date) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(date));
 const getDeliveryDate = (days: number) => {
@@ -715,11 +735,32 @@ function ProductPage() {
       value: product.price,
       currency: "INR",
     });
+    const canonicalUrl = storefrontUrl(window.location.pathname);
+    const inStock = product.productType === "digital" || product.stock > 0;
     setPageMeta({
-      title: `${product.name} — BuyDo`,
-      description: (product.description || `Buy ${product.name} at BuyDo with secure UPI payment and fast delivery.`).slice(0, 300),
+      title: `${product.name} | BuyDo`,
+      description: toMetaDescription(product.description || `Buy ${product.name} at BuyDo with secure UPI payment and instant delivery.`),
       image: absoluteImage,
-      url: `${origin}${window.location.pathname}${window.location.search}`,
+      url: canonicalUrl,
+      robots: "index, follow, max-image-preview:large",
+      jsonLd: {
+        "@context": "https://schema.org",
+        "@type": "Product",
+        name: product.name,
+        description: product.description,
+        image: [absoluteImage],
+        category: product.category,
+        brand: { "@type": "Brand", name: "BuyDo" },
+        offers: {
+          "@type": "Offer",
+          url: canonicalUrl,
+          priceCurrency: "INR",
+          price: product.price,
+          availability: inStock ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
+          itemCondition: "https://schema.org/NewCondition",
+          seller: { "@type": "Organization", name: "BuyDo", url: origin },
+        },
+      },
     });
   }, [product?.id]);
 
@@ -1075,7 +1116,13 @@ const SUPPORT_EMAIL = ((import.meta.env.VITE_SUPPORT_EMAIL as string | undefined
 function LegalLayout({ title, kicker, children }: { title: string; kicker: string; children: ReactNode }) {
   const [, navigate] = useLocation();
   useEffect(() => {
-    setPageMeta({ title: `${title} — BuyDo`, description: `${title} for BuyDo — payments, delivery, privacy and customer support.` });
+    setPageMeta({
+      title: `${title} | BuyDo`,
+      description: `${title} for BuyDo — UPI payments, instant digital delivery, privacy and customer support.`,
+      image: `${window.location.origin}/og-image.jpg`,
+      url: storefrontUrl(window.location.pathname),
+      robots: "index, follow",
+    });
     window.scrollTo({ top: 0 });
   }, [title]);
   return (
@@ -1191,7 +1238,11 @@ function Router() {
 export default function App() {
   useEffect(() => {
     // Meta Pixel loads on storefront pages only, never in the admin dashboard.
-    if (!window.location.pathname.startsWith("/admin")) initMetaPixel();
+    if (window.location.pathname.startsWith("/admin")) {
+      setRobotsMeta("noindex, nofollow");
+    } else {
+      initMetaPixel();
+    }
     const ping = () => {
       void fetch("/api/healthz", { cache: "no-store" }).catch(() => undefined);
     };

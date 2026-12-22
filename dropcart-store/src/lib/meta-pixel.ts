@@ -111,8 +111,22 @@ const setMetaContent = (selector: string, attribute: "name" | "property", key: s
   tag.setAttribute("content", content);
 };
 
-/** Product-specific title / description / Open Graph tags so shared links show the right product. */
-export const setPageMeta = (input: { title: string; description: string; image?: string; url?: string }): void => {
+export const setRobotsMeta = (content: string): void => {
+  setMetaContent('meta[name="robots"]', "name", "robots", content);
+};
+
+/**
+ * Product-specific title / description / canonical / Open Graph tags, plus the live Product JSON-LD,
+ * so shared links and search engines show the real product instead of the static fallback.
+ */
+export const setPageMeta = (input: {
+  title: string;
+  description: string;
+  image?: string;
+  url?: string;
+  robots?: string;
+  jsonLd?: Record<string, unknown>;
+}): void => {
   if (typeof document === "undefined") return;
   document.title = input.title;
   setMetaContent('meta[name="description"]', "name", "description", input.description);
@@ -120,10 +134,30 @@ export const setPageMeta = (input: { title: string; description: string; image?:
   setMetaContent('meta[property="og:description"]', "property", "og:description", input.description);
   setMetaContent('meta[name="twitter:title"]', "name", "twitter:title", input.title);
   setMetaContent('meta[name="twitter:description"]', "name", "twitter:description", input.description);
-  if (input.url) setMetaContent('meta[property="og:url"]', "property", "og:url", input.url);
+  if (input.url) {
+    setMetaContent('meta[property="og:url"]', "property", "og:url", input.url);
+    let canonical = document.head.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    if (!canonical) {
+      canonical = document.createElement("link");
+      canonical.setAttribute("rel", "canonical");
+      document.head.appendChild(canonical);
+    }
+    canonical.setAttribute("href", input.url);
+  }
   if (input.image) {
     setMetaContent('meta[property="og:image"]', "property", "og:image", input.image);
     setMetaContent('meta[name="twitter:image"]', "name", "twitter:image", input.image);
+  }
+  if (input.robots) setRobotsMeta(input.robots);
+  if (input.jsonLd) {
+    let script = document.getElementById("product-jsonld") as HTMLScriptElement | null;
+    if (!script) {
+      script = document.createElement("script");
+      script.id = "product-jsonld";
+      script.type = "application/ld+json";
+      document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(input.jsonLd);
   }
 };
 
