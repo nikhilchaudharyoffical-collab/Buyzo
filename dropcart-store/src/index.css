@@ -3159,3 +3159,11 @@ body { background: var(--ed-paper); color: var(--ed-ink); font-family: var(--ed-
   .sf-legal-body h2 { font-size: 20px; }
   .sf-legal-body p, .sf-legal-body li { font-size: 14.5px; }
 }
+
+/* UPI pay-on-this-phone steps */
+.upi-card .upi-step { display: flex; align-items: center; gap: 10px; margin: 8px 0; font-size: 11.5px; line-height: 1.45; color: #F6F1E7; }
+.upi-card .upi-step > b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: #E2C17E; color: #17120f; font-size: 11px; }
+.upi-card .upi-step-button { flex: 1; min-height: 44px; border: 0; border-radius: 999px; background: #E2C17E; color: #17120f; font-weight: 800; font-size: 13px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer; }
+.upi-card .upi-backup-toggle { display: block; margin: 10px auto 0; border: 0; background: none; color: #E2C17E; font-size: 11.5px; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.upi-card .upi-backup-title { margin: 12px 0 0; font-size: 11.5px; font-weight: 800; color: #E2C17E; }
+.upi-card .upi-step-tip { margin: 2px 0 0 32px; font-size: 10px; line-height: 1.4; color: var(--u-muted); }

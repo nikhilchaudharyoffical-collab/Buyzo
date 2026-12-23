@@ -17,12 +17,12 @@ type UpiLinkOptions = {
   returnUrl?: string;
 };
 
-const query = (amount: number, options: UpiLinkOptions = {}) => {
+const query = (amount: number, options: UpiLinkOptions = {}, payee = UPI_PAYEE_NAME) => {
   const tr = (options.orderId ?? "").replace(/[^A-Za-z0-9]/g, "").slice(0, 35);
   const returnUrl = options.returnUrl?.trim();
   return [
     `pa=${UPI_VPA}`,
-    `pn=${encodeURIComponent(UPI_PAYEE_NAME)}`,
+    `pn=${encodeURIComponent(payee)}`,
     `am=${amount.toFixed(2)}`,
     "cu=INR",
     `tn=${encodeURIComponent(upiNote())}`,
@@ -33,12 +33,14 @@ const query = (amount: number, options: UpiLinkOptions = {}) => {
 
 export const upiLinks = (amount: number, options: UpiLinkOptions = {}) => {
   const q = query(amount, options);
-  // The app buttons leave out `tr` and `url`: they are merchant-style fields, and the payee is a personal UPI ID.
-  const appQ = query(amount);
+  // The app buttons use the store's earlier one-tap link: name "BuyDo", with no `tr` or `url`.
+  const appQ = query(amount, {}, "BuyDo");
   return {
     /** Standard UPI link: used for the QR code. */
     qr: `upi://pay?${q}`,
     generic: `upi://pay?${appQ}`,
+    /** Plain link drawn into the QR on phones (screen and saved image). */
+    plainQr: `upi://pay?${query(amount)}`,
     phonepe: `phonepe://pay?${appQ}`,
     gpay: `tez://upi/pay?${appQ}`,
     paytm: `paytmmp://pay?${appQ}`,

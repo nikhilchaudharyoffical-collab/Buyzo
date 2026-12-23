@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
-import { Check, Clock3, Copy, Plus, RefreshCcw, Smartphone } from "lucide-react";
+import { Check, Clock3, Copy, Download, Plus, RefreshCcw, Smartphone } from "lucide-react";
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { qrMatrix } from "@/lib/qr";
 import { PayIcon } from "@/components/pay-icons";
@@ -66,6 +66,31 @@ const APPS = [
   { key: "gpay", name: "Google Pay" },
   { key: "paytm", name: "Paytm" },
 ] as const;
+
+// UPI apps don't accept more than this from a QR picked from the gallery (personal UPI IDs).
+const GALLERY_QR_LIMIT = 2000;
+
+/** Draws the payment QR as a PNG and saves it, so it can be picked from the gallery inside a UPI app. */
+function saveQrImage(value: string, fileName: string) {
+  const matrix = qrMatrix(value);
+  const cell = 12;
+  const quiet = 4;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = (matrix.length + quiet * 2) * cell;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return false;
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = "#000";
+  matrix.forEach((row, y) => row.forEach((on, x) => { if (on) ctx.fillRect((x + quiet) * cell, (y + quiet) * cell, cell, cell); }));
+  const link = document.createElement("a");
+  link.href = canvas.toDataURL("image/png");
+  link.download = fileName;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  return true;
+}
 
 // Blue verified badge (starburst with a white tick) shown next to the payee name.
 function VerifiedTick() {
@@ -148,6 +173,15 @@ export function UpiPaymentCard({
       setCopiedId(true);
       window.setTimeout(() => setCopiedId(false), 1800);
     }
+  };
+
+  const onPhone = isPhone();
+  const byQr = order.total <= GALLERY_QR_LIMIT;
+  const [saved, setSaved] = useState(false);
+  // One tap comes first. The backup steps open once the customer has tried an app button, or on request.
+  const [showBackup, setShowBackup] = useState(false);
+  const saveQr = () => {
+    if (saveQrImage(links.plainQr, `upi-qr-${order.total.toFixed(2)}.png`)) setSaved(true);
   };
 
   // Short success moment, then hand over to the parent (which shows the order confirmation)
@@ -296,7 +330,7 @@ export function UpiPaymentCard({
               <>
                 <div className="upi-qr-block">
                   <div className="upi-qr">
-                    <UpiQr value={links.qr} />
+                    <UpiQr value={onPhone ? links.plainQr : links.qr} />
                     <i className="c tl" /><i className="c tr" /><i className="c bl" /><i className="c br" />
                   </div>
                   <div className="upi-payee">
@@ -310,16 +344,46 @@ export function UpiPaymentCard({
 
                 <div className="upi-apps">
                   {APPS.map((app) => (
-                    <a key={app.key} className="upi-app" href={links[app.key]} onClick={openApp}>
+                    <a key={app.key} className="upi-app" href={links[app.key]} onClick={(event) => { openApp(event); if (onPhone) setShowBackup(true); }}>
                       <span className="upi-app-plate"><PayIcon brand={app.key} size={40} /></span>
                       <strong>{app.name}</strong>
                     </a>
                   ))}
-                  <a className="upi-app" href={links.generic} onClick={openApp} aria-label="Choose another UPI app installed on your phone">
+                  <a className="upi-app" href={links.generic} onClick={(event) => { openApp(event); if (onPhone) setShowBackup(true); }} aria-label="Choose another UPI app installed on your phone">
                     <span className="upi-app-plate upi-app-plus"><Plus size={22} /></span>
                     <strong>More</strong>
                   </a>
                 </div>
+
+                {onPhone && !showBackup && (
+                  <button type="button" className="upi-backup-toggle" onClick={() => setShowBackup(true)}>Payment not working? Try this</button>
+                )}
+                {onPhone && showBackup && (
+                  <>
+                    <p className="upi-backup-title">App showed an error? Pay this way:</p>
+                    <div className="upi-step">
+                      <b>1</b>
+                      {byQr ? (
+                        <button type="button" className="upi-step-button" onClick={saveQr}>
+                          {saved ? <><Check size={15} /> QR saved</> : <><Download size={15} /> Save QR code</>}
+                        </button>
+                      ) : (
+                        <button type="button" className="upi-step-button" onClick={copyId}>
+                          {copiedId ? <><Check size={15} /> UPI ID copied</> : <><Copy size={15} /> Copy UPI ID</>}
+                        </button>
+                      )}
+                    </div>
+                    <div className="upi-step">
+                      <b>2</b>
+                      <span>
+                        {byQr
+                          ? <>Open your UPI app, tap <strong>Scan QR</strong>, choose the <strong>gallery</strong> icon and pick the saved QR. Then come back here.</>
+                          : <>Open your UPI app, tap <strong>pay to UPI ID</strong>, paste it and enter exactly <strong>{money(order.total)}</strong>. Then come back here.</>}
+                      </span>
+                    </div>
+                    {byQr && <p className="upi-step-tip">QR not saving? Take a screenshot of this screen and pick that instead.</p>}
+                  </>
+                )}
                 {hint && <p className="upi-hint">{hint}</p>}
 
                 <dl className="upi-details">
@@ -343,7 +407,6 @@ export function UpiPaymentCard({
                     </dd>
                   </div>
                 </dl>
-                <p className="upi-secure">App shows an error? Copy the UPI ID, open your UPI app, choose "Pay to UPI ID" and enter exactly {money(order.total)}.</p>
                 <p className="upi-secure">Pay the exact amount shown (including paise). It is pre-filled in the app and is used to match your payment.</p>
 
                 <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>
