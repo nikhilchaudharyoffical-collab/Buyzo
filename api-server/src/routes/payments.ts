@@ -7,7 +7,7 @@ import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { sendDigitalDeliveryEmail } from "../lib/resend";
 import { digitalEmailEnabled } from "../lib/settings";
 import { sendMetaPurchase } from "../lib/meta-capi";
-import { createPaymentLink, findPaymentLink, razorpayEnabled, validWebhookSignature, type PaymentLink } from "../lib/razorpay";
+import { createRazorpayOrder, fetchRazorpayOrder, findRazorpayOrder, razorpayEnabled, razorpayKeyId, validCheckoutSignature, validWebhookSignature, type RazorpayOrder } from "../lib/razorpay";
 
 const router: IRouter = Router();
 
@@ -167,13 +167,13 @@ router.post("/payments/notify", rateLimit("pay-notify", 240, 60_000), async (req
   res.json({ ok: true, ...result });
 });
 
-/** Confirms and delivers the order behind a fully paid Razorpay link. Safe to call more than once. */
-const settlePaymentLink = async (link: PaymentLink): Promise<boolean> => {
-  if (link.status !== "paid" || link.currency !== "INR" || !link.reference_id) return false;
+/** Confirms and delivers the order behind a fully paid Razorpay order. Safe to call more than once. */
+const settleRazorpayOrder = async (paid: RazorpayOrder): Promise<boolean> => {
+  if (paid.status !== "paid" || paid.currency !== "INR" || !paid.receipt) return false;
   const orderId = await db.transaction(async (tx) => {
-    const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.transactionId, link.reference_id)).for("update");
+    const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.transactionId, paid.receipt)).for("update");
     if (!order || order.paymentMethod !== "UPI" || order.paidAt) return null;
-    if (link.amount_paid < Math.round(order.total * 100)) return null;
+    if (paid.amount_paid < Math.round(order.total * 100)) return null;
     // Money that arrives after the unpaid order was cancelled still counts: re-open it and reserve the stock again.
     if (order.status === "Cancelled") {
       const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, order.productId)).for("update");
@@ -190,15 +190,21 @@ const settlePaymentLink = async (link: PaymentLink): Promise<boolean> => {
   return true;
 };
 
-// The pay card asks for this order's payment link. { enabled: false } keeps the normal UPI card.
-router.post("/orders/:orderId/payment-link", rateLimit("pay-link", 30, 10 * 60_000), async (req, res) => {
+/** The order named in the request, only if the caller also knows its secret transaction id. */
+const ownOrder = async (orderId: string, transactionId: unknown) => {
+  if (typeof transactionId !== "string" || !transactionId) return null;
+  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, orderId));
+  return order && order.transactionId === transactionId ? order : null;
+};
+
+// The pay card asks what to open Checkout with. { enabled: false } keeps the normal UPI card.
+router.post("/orders/:orderId/razorpay-order", rateLimit("rzp-order", 30, 10 * 60_000), async (req, res) => {
   if (!razorpayEnabled()) {
     res.json({ enabled: false });
     return;
   }
-  const transactionId = typeof req.body?.transactionId === "string" ? req.body.transactionId : "";
-  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, String(req.params.orderId)));
-  if (!order || !transactionId || order.transactionId !== transactionId) {
+  const order = await ownOrder(String(req.params.orderId), req.body?.transactionId);
+  if (!order) {
     res.status(404).json({ error: "Order not found" });
     return;
   }
@@ -206,26 +212,26 @@ router.post("/orders/:orderId/payment-link", rateLimit("pay-link", 30, 10 * 60_0
     res.status(409).json({ error: "This order is no longer waiting for payment" });
     return;
   }
-  const store = (process.env.FRONTEND_ORIGIN ?? "").split(",")[0]?.trim().replace(/\/$/, "") ?? "";
-  let link = await findPaymentLink(transactionId);
-  if (!link) {
-    try {
-      link = await createPaymentLink({
-        paise: Math.round(order.total * 100),
-        referenceId: transactionId,
-        orderId: order.id,
-        description: order.productName,
-        name: order.customerName,
-        contact: order.customerContact,
-        callbackUrl: store ? `${store}/` : "",
-      });
-    } catch (error) {
-      // Two requests at once: the other one may have created it.
-      link = await findPaymentLink(transactionId);
-      if (!link) throw error;
-    }
+  const receipt = order.transactionId!;
+  const paise = Math.round(order.total * 100);
+  const existing = await findRazorpayOrder(receipt);
+  const razorpayOrder = existing?.amount === paise ? existing : await createRazorpayOrder(paise, receipt, order.id);
+  res.json({ enabled: true, keyId: razorpayKeyId(), razorpayOrderId: razorpayOrder.id, amount: paise });
+});
+
+// Checkout reports success in the browser. Nothing is trusted until the signature and Razorpay itself agree.
+router.post("/orders/:orderId/razorpay-verify", rateLimit("rzp-verify", 60, 10 * 60_000), async (req, res) => {
+  const order = razorpayEnabled() ? await ownOrder(String(req.params.orderId), req.body?.transactionId) : null;
+  const { razorpay_order_id: rzpOrderId, razorpay_payment_id: paymentId, razorpay_signature: signature } = req.body ?? {};
+  if (!order || typeof rzpOrderId !== "string" || typeof paymentId !== "string" || typeof signature !== "string" || !validCheckoutSignature(rzpOrderId, paymentId, signature)) {
+    res.status(400).json({ error: "Payment could not be verified" });
+    return;
   }
-  res.json({ enabled: true, url: link.short_url });
+  const paid = await fetchRazorpayOrder(rzpOrderId);
+  // The paid Razorpay order must belong to this store order, or one payment could confirm another.
+  if (paid.receipt === order.transactionId) await settleRazorpayOrder(paid);
+  const [current] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
+  res.json({ paid: current.paidAt !== null, status: current.status, paidAt: current.paidAt });
 });
 
 router.post("/payments/razorpay/webhook", async (req, res) => {
@@ -234,8 +240,8 @@ router.post("/payments/razorpay/webhook", async (req, res) => {
     res.status(401).json({ error: "Invalid signature" });
     return;
   }
-  const link = req.body?.event === "payment_link.paid" ? (req.body?.payload?.payment_link?.entity as PaymentLink | undefined) : undefined;
-  if (link) await settlePaymentLink(link);
+  const paid = req.body?.event === "order.paid" ? (req.body?.payload?.order?.entity as RazorpayOrder | undefined) : undefined;
+  if (paid) await settleRazorpayOrder(paid);
   res.json({ ok: true });
 });
 
@@ -247,8 +253,8 @@ const syncWithRazorpay = async (transactionId: string) => {
   if (lastAsked.size > 1000) lastAsked.clear();
   lastAsked.set(transactionId, now);
   try {
-    const link = await findPaymentLink(transactionId);
-    return link ? await settlePaymentLink(link) : false;
+    const found = await findRazorpayOrder(transactionId);
+    return found ? await settleRazorpayOrder(found) : false;
   } catch {
     return false;
   }

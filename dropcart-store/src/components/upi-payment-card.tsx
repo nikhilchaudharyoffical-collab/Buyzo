@@ -3,6 +3,7 @@ import { Check, Clock3, Copy, Download, Plus, RefreshCcw, Smartphone } from "luc
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { qrMatrix } from "@/lib/qr";
 import { PayIcon } from "@/components/pay-icons";
+import { RazorpayPanel, useRazorpaySession } from "@/components/razorpay-panel";
 import { UPI_PAYEE_NAME, UPI_VPA, UPI_WINDOW_SECONDS, upiLinks, upiNote } from "@/lib/upi";
 
 const RING_R = 21;
@@ -154,36 +155,6 @@ export function UpiPaymentCard({
   );
   const note = upiNote();
 
-  // Razorpay: ask the server for this order's payment link. null = still asking.
-  const [gateway, setGateway] = useState<{ enabled: boolean; url?: string; failed?: boolean } | null>(null);
-  const openedKey = `buydo.rzp.${order.id}`;
-  const loadLink = async () => {
-    setGateway(null);
-    try {
-      const result = await customFetch<{ enabled: boolean; url?: string }>(`/api/orders/${encodeURIComponent(order.id)}/payment-link`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ transactionId: order.transactionId }),
-      });
-      setGateway(result);
-      // Go straight to the payment page once. Coming back without paying must not bounce the customer again.
-      if (result.enabled && result.url) {
-        try {
-          if (!window.sessionStorage.getItem(openedKey)) {
-            window.sessionStorage.setItem(openedKey, "1");
-            window.location.assign(result.url);
-          }
-        } catch { /* no storage: the Pay button still works */ }
-      }
-    } catch {
-      setGateway({ enabled: true, failed: true });
-    }
-  };
-  useEffect(() => {
-    void loadLink();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [order.id]);
-
   const openApp = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPhone()) {
       event.preventDefault();
@@ -213,6 +184,9 @@ export function UpiPaymentCard({
   const saveQr = () => {
     if (saveQrImage(links.plainQr, `upi-qr-${order.total.toFixed(2)}.png`)) setSaved(true);
   };
+
+  // Razorpay Checkout when the server has it switched on. null = still asking.
+  const [gateway, loadGateway] = useRazorpaySession(order);
 
   // Short success moment, then hand over to the parent (which shows the order confirmation)
   const markPaid = (paidAt: string | null) => {
@@ -359,16 +333,15 @@ export function UpiPaymentCard({
             ) : gateway === null ? (
               <div className="upi-wait"><span className="upi-radar" /> Opening secure payment...</div>
             ) : gateway.enabled ? (
-              <>
-                {gateway.url ? (
-                  <a className="upi-step-button upi-gateway-pay" href={gateway.url}>Pay {money(order.total)}</a>
-                ) : (
-                  <button type="button" className="upi-step-button upi-gateway-pay" onClick={() => void loadLink()}><RefreshCcw size={15} /> Payment page didn't load. Try again</button>
-                )}
-                <p className="upi-secure">Secure payment by Razorpay. You'll come back here automatically after paying.</p>
-                {hint && <p className="upi-hint">{hint}</p>}
-                <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>
-              </>
+              <RazorpayPanel
+                order={order}
+                session={gateway}
+                secondsLeft={remaining}
+                checking={returningFromApp}
+                hint={hint}
+                onRetry={loadGateway}
+                onPaid={(paidAt) => { if (!paidRef.current) { paidRef.current = true; markPaid(paidAt); } }}
+              />
             ) : (
               <>
                 <div className="upi-qr-block">
