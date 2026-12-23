@@ -1,7 +1,7 @@
 // Single place for the UPI payee details and the payment links.
 // Amount and note are baked into the links/QR, the customer never types them.
 
-export const UPI_VPA = "devesh.473@ptyes";
+export const UPI_VPA = "devesh473@ptyes";
 // The real account holder name, shown in the app and on the payment card so buyers can match it.
 export const UPI_PAYEE_NAME = "DEVESH KUMAR";
 export const UPI_WINDOW_SECONDS = 7 * 60; // payment window, starts when the payment card opens
