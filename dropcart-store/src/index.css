@@ -537,6 +537,10 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 
 .upi-qr-block { text-align: center; }
 .upi-qr-block p { color: var(--u-muted); font-size: 10.5px; margin: 8px 0 0; }
+.upi-qr-block .upi-payee { display: inline-flex; align-items: center; justify-content: center; gap: 6px; margin-top: 10px; color: inherit; font-size: 15px; font-weight: 800; letter-spacing: .03em; line-height: 1.1; }
+.upi-qr-block .upi-payee strong { font: inherit; color: inherit; }
+.upi-verified-badge { width: 18px; height: 18px; flex: 0 0 auto; display: inline-grid; place-items: center; filter: drop-shadow(0 2px 4px rgba(29,155,240,.35)); }
+.upi-verified-badge svg { display: block; width: 100%; height: 100%; }
 .upi-qr { position: relative; width: 148px; height: 148px; margin: 0 auto; padding: 8px; border-radius: 18px; background: #fff; box-shadow: 0 0 0 1px rgba(255,255,255,.5), 0 14px 34px rgba(0,0,0,.4), 0 0 38px rgba(58,185,143,.3); overflow: hidden; }
 .upi-qr svg { display: block; width: 100%; height: 100%; }
 .upi-qr .c { position: absolute; width: 16px; height: 16px; border: 0 solid var(--u-teal); pointer-events: none; }
@@ -598,6 +602,7 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
   .upi-amount strong { font-size: 29px; }
   .upi-qr { width: 124px; height: 124px; padding: 6px; border-radius: 16px; }
   .upi-qr-block p { margin-top: 6px; }
+  .upi-qr-block .upi-payee { margin-top: 7px; font-size: 14px; }
   .upi-divider { margin: 9px 0 7px; }
   .upi-app { padding: 7px 2px 6px; gap: 4px; border-radius: 14px; }
   .upi-app-plate { width: 42px; height: 42px; border-radius: 13px; }

@@ -67,6 +67,21 @@ const APPS = [
   { key: "paytm", name: "Paytm" },
 ] as const;
 
+// Blue verified badge (starburst with a white tick) shown next to the payee name.
+function VerifiedTick() {
+  return (
+    <span className="upi-verified-badge" role="img" aria-label="Verified">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path
+          d="M12 1.4l2.5 1.9 3.1-.3 1.1 2.9 2.9 1.1-.3 3.1 1.9 2.5-1.9 2.5.3 3.1-2.9 1.1-1.1 2.9-3.1-.3L12 22.6l-2.5-1.9-3.1.3-1.1-2.9-2.9-1.1.3-3.1L.8 12l1.9-2.5-.3-3.1 2.9-1.1 1.1-2.9 3.1.3L12 1.4z"
+          fill="#1d9bf0"
+        />
+        <path d="M7.6 12.3l2.8 2.8 6-6.2" fill="none" stroke="#fff" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" />
+      </svg>
+    </span>
+  );
+}
+
 export function UpiPaymentCard({
   order,
   onCancel,
@@ -102,7 +117,15 @@ export function UpiPaymentCard({
 
   // Amount comes from the order the server created, and is fixed inside the links.
   // The note is a friendly fixed text. The payment is recognised by its exact amount, not by the note.
-  const links = useMemo(() => upiLinks(order.total), [order.total]);
+  // `tr` identifies this order and `url` is the callback that brings the customer back to the store after paying.
+  const links = useMemo(
+    () =>
+      upiLinks(order.total, {
+        orderId: order.transactionId ?? "",
+        returnUrl: typeof window !== "undefined" ? `${window.location.origin}${window.location.pathname}` : undefined,
+      }),
+    [order.total, order.transactionId],
+  );
   const note = upiNote();
 
   const openApp = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -177,11 +200,16 @@ export function UpiPaymentCard({
     const timer = window.setInterval(() => void checkPaid(), 3000);
     document.addEventListener("visibilitychange", checkAfterResume);
     window.addEventListener("focus", checkAfterResume);
+    // Mobile browsers sometimes restore the page from the back-forward cache instead of firing focus/visibility.
+    window.addEventListener("pageshow", checkAfterResume);
+    window.addEventListener("online", checkAfterResume);
     checkAfterResume();
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", checkAfterResume);
       window.removeEventListener("focus", checkAfterResume);
+      window.removeEventListener("pageshow", checkAfterResume);
+      window.removeEventListener("online", checkAfterResume);
       if (resumeTimer.current !== null) window.clearTimeout(resumeTimer.current);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -262,6 +290,10 @@ export function UpiPaymentCard({
                   <div className="upi-qr">
                     <UpiQr value={links.generic} />
                     <i className="c tl" /><i className="c tr" /><i className="c bl" /><i className="c br" />
+                  </div>
+                  <div className="upi-payee">
+                    <strong>{UPI_PAYEE_NAME}</strong>
+                    <VerifiedTick />
                   </div>
                   <p>Scan with any UPI app from another phone</p>
                 </div>
