@@ -23,6 +23,13 @@ services:
         sync: false
       - key: NOTIFY_SECRET
         sync: false
+      # Razorpay payment links. All three must be set, otherwise the normal UPI card is used.
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RAZORPAY_WEBHOOK_SECRET
+        sync: false
       - key: SUPABASE_URL
         sync: false
       - key: SUPABASE_SERVICE_ROLE_KEY
