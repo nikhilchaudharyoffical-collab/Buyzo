@@ -3,7 +3,7 @@ import { Check, Clock3, Copy, Plus, RefreshCcw, Smartphone } from "lucide-react"
 import { customFetch, type Order } from "@workspace/api-client-react";
 import { qrMatrix } from "@/lib/qr";
 import { PayIcon } from "@/components/pay-icons";
-import { UPI_PAYEE_NAME, UPI_WINDOW_SECONDS, upiLinks, upiNote } from "@/lib/upi";
+import { UPI_PAYEE_NAME, UPI_VPA, UPI_WINDOW_SECONDS, upiLinks, upiNote } from "@/lib/upi";
 
 const RING_R = 21;
 const RING_C = 2 * Math.PI * RING_R;
@@ -102,6 +102,7 @@ export function UpiPaymentCard({
   const [now, setNow] = useState(() => Date.now());
   const [hint, setHint] = useState("");
   const [copied, setCopied] = useState(false);
+  const [copiedId, setCopiedId] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
@@ -139,6 +140,13 @@ export function UpiPaymentCard({
     if (await copyText(note)) {
       setCopied(true);
       window.setTimeout(() => setCopied(false), 1800);
+    }
+  };
+
+  const copyId = async () => {
+    if (await copyText(UPI_VPA)) {
+      setCopiedId(true);
+      window.setTimeout(() => setCopiedId(false), 1800);
     }
   };
 
@@ -288,7 +296,7 @@ export function UpiPaymentCard({
               <>
                 <div className="upi-qr-block">
                   <div className="upi-qr">
-                    <UpiQr value={links.generic} />
+                    <UpiQr value={links.qr} />
                     <i className="c tl" /><i className="c tr" /><i className="c bl" /><i className="c br" />
                   </div>
                   <div className="upi-payee">
@@ -317,6 +325,15 @@ export function UpiPaymentCard({
                 <dl className="upi-details">
                   <div><dt>Paying to</dt><dd>{UPI_PAYEE_NAME}</dd></div>
                   <div>
+                    <dt>UPI ID</dt>
+                    <dd className="upi-note">
+                      <span>{UPI_VPA}</span>
+                      <button type="button" className="upi-copy" onClick={copyId} aria-label="Copy UPI ID">
+                        {copiedId ? <><Check size={12} /> Copied</> : <><Copy size={12} /> Copy</>}
+                      </button>
+                    </dd>
+                  </div>
+                  <div>
                     <dt>Note</dt>
                     <dd className="upi-note">
                       <span>{note}</span>
@@ -326,6 +343,7 @@ export function UpiPaymentCard({
                     </dd>
                   </div>
                 </dl>
+                <p className="upi-secure">App shows an error? Copy the UPI ID, open your UPI app, choose "Pay to UPI ID" and enter exactly {money(order.total)}.</p>
                 <p className="upi-secure">Pay the exact amount shown (including paise). It is pre-filled in the app and is used to match your payment.</p>
 
                 <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>

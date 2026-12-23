@@ -33,11 +33,14 @@ const query = (amount: number, options: UpiLinkOptions = {}) => {
 
 export const upiLinks = (amount: number, options: UpiLinkOptions = {}) => {
   const q = query(amount, options);
+  // The app buttons leave out `tr` and `url`: they are merchant-style fields, and the payee is a personal UPI ID.
+  const appQ = query(amount);
   return {
-    /** Standard UPI link: used for the QR code, opens any UPI app. */
-    generic: `upi://pay?${q}`,
-    phonepe: `phonepe://pay?${q}`,
-    gpay: `tez://upi/pay?${q}`,
-    paytm: `paytmmp://pay?${q}`,
+    /** Standard UPI link: used for the QR code. */
+    qr: `upi://pay?${q}`,
+    generic: `upi://pay?${appQ}`,
+    phonepe: `phonepe://pay?${appQ}`,
+    gpay: `tez://upi/pay?${appQ}`,
+    paytm: `paytmmp://pay?${appQ}`,
   };
 };
