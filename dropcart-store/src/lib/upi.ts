@@ -7,7 +7,7 @@ export const UPI_PAYEE_NAME = "DEVESH KUMAR";
 export const UPI_WINDOW_SECONDS = 7 * 60; // payment window, starts when the payment card opens
 
 /** Friendly note shown in the customer's UPI app. Payments are matched by exact amount, not by this note. */
-export const UPI_NOTE = "BuyDo Order";
+export const UPI_NOTE = "";
 export const upiNote = () => UPI_NOTE;
 
 type UpiLinkOptions = {
@@ -34,7 +34,7 @@ const query = (amount: number, options: UpiLinkOptions = {}, payee = UPI_PAYEE_N
 export const upiLinks = (amount: number, options: UpiLinkOptions = {}) => {
   const q = query(amount, options);
   // The app buttons use the store's earlier one-tap link: name "BuyDo", with no `tr` or `url`.
-  const appQ = query(amount, {}, "BuyDo");
+  const appQ = query(amount, {}, "");
   return {
     /** Standard UPI link: used for the QR code. */
     qr: `upi://pay?${q}`,
