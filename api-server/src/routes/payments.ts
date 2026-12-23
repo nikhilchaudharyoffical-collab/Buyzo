@@ -7,6 +7,7 @@ import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { sendDigitalDeliveryEmail } from "../lib/resend";
 import { digitalEmailEnabled } from "../lib/settings";
 import { sendMetaPurchase } from "../lib/meta-capi";
+import { createPaymentLink, findPaymentLink, razorpayEnabled, validWebhookSignature, type PaymentLink } from "../lib/razorpay";
 
 const router: IRouter = Router();
 
@@ -166,6 +167,93 @@ router.post("/payments/notify", rateLimit("pay-notify", 240, 60_000), async (req
   res.json({ ok: true, ...result });
 });
 
+/** Confirms and delivers the order behind a fully paid Razorpay link. Safe to call more than once. */
+const settlePaymentLink = async (link: PaymentLink): Promise<boolean> => {
+  if (link.status !== "paid" || link.currency !== "INR" || !link.reference_id) return false;
+  const orderId = await db.transaction(async (tx) => {
+    const [order] = await tx.select().from(ordersTable).where(eq(ordersTable.transactionId, link.reference_id)).for("update");
+    if (!order || order.paymentMethod !== "UPI" || order.paidAt) return null;
+    if (link.amount_paid < Math.round(order.total * 100)) return null;
+    // Money that arrives after the unpaid order was cancelled still counts: re-open it and reserve the stock again.
+    if (order.status === "Cancelled") {
+      const [product] = await tx.select().from(productsTable).where(eq(productsTable.id, order.productId)).for("update");
+      if (product && product.productType !== "digital") {
+        await tx.update(productsTable).set({ stock: sql`greatest(${productsTable.stock} - ${order.quantity + order.freeQuantity}, 0)` }).where(eq(productsTable.id, product.id));
+      }
+      await tx.update(ordersTable).set({ status: "Processing" }).where(eq(ordersTable.id, order.id));
+    }
+    return (await markOrderPaid(tx, order.id)) ? order.id : null;
+  });
+  if (!orderId) return false;
+  await fulfillDigitalOrder(orderId);
+  void sendMetaPurchase(orderId);
+  return true;
+};
+
+// The pay card asks for this order's payment link. { enabled: false } keeps the normal UPI card.
+router.post("/orders/:orderId/payment-link", rateLimit("pay-link", 30, 10 * 60_000), async (req, res) => {
+  if (!razorpayEnabled()) {
+    res.json({ enabled: false });
+    return;
+  }
+  const transactionId = typeof req.body?.transactionId === "string" ? req.body.transactionId : "";
+  const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, String(req.params.orderId)));
+  if (!order || !transactionId || order.transactionId !== transactionId) {
+    res.status(404).json({ error: "Order not found" });
+    return;
+  }
+  if (order.paidAt || order.status !== "Processing") {
+    res.status(409).json({ error: "This order is no longer waiting for payment" });
+    return;
+  }
+  const store = (process.env.FRONTEND_ORIGIN ?? "").split(",")[0]?.trim().replace(/\/$/, "") ?? "";
+  let link = await findPaymentLink(transactionId);
+  if (!link) {
+    try {
+      link = await createPaymentLink({
+        paise: Math.round(order.total * 100),
+        referenceId: transactionId,
+        orderId: order.id,
+        description: order.productName,
+        name: order.customerName,
+        contact: order.customerContact,
+        callbackUrl: store ? `${store}/` : "",
+      });
+    } catch (error) {
+      // Two requests at once: the other one may have created it.
+      link = await findPaymentLink(transactionId);
+      if (!link) throw error;
+    }
+  }
+  res.json({ enabled: true, url: link.short_url });
+});
+
+router.post("/payments/razorpay/webhook", async (req, res) => {
+  const raw = (req as unknown as { rawBody?: Buffer }).rawBody;
+  if (!razorpayEnabled() || !raw || !validWebhookSignature(raw, String(req.headers["x-razorpay-signature"] ?? ""))) {
+    res.status(401).json({ error: "Invalid signature" });
+    return;
+  }
+  const link = req.body?.event === "payment_link.paid" ? (req.body?.payload?.payment_link?.entity as PaymentLink | undefined) : undefined;
+  if (link) await settlePaymentLink(link);
+  res.json({ ok: true });
+});
+
+// Backup for a slow or missed webhook: ask Razorpay directly, at most once every 8 seconds per order.
+const lastAsked = new Map<string, number>();
+const syncWithRazorpay = async (transactionId: string) => {
+  const now = Date.now();
+  if (now - (lastAsked.get(transactionId) ?? 0) < 8000) return false;
+  if (lastAsked.size > 1000) lastAsked.clear();
+  lastAsked.set(transactionId, now);
+  try {
+    const link = await findPaymentLink(transactionId);
+    return link ? await settlePaymentLink(link) : false;
+  } catch {
+    return false;
+  }
+};
+
 // The pay card polls this to find out whether the money has arrived.
 router.get("/orders/:orderId/payment-status", rateLimit("pay-status", 240, 60_000), async (req, res) => {
   const transactionId = typeof req.query.transactionId === "string" ? req.query.transactionId : "";
@@ -174,7 +262,11 @@ router.get("/orders/:orderId/payment-status", rateLimit("pay-status", 240, 60_00
     res.status(404).json({ error: "Order not found" });
     return;
   }
-  res.json({ paid: order.paidAt !== null, status: order.status, paidAt: order.paidAt });
+  let current = order;
+  if (!order.paidAt && order.paymentMethod === "UPI" && razorpayEnabled() && (await syncWithRazorpay(transactionId))) {
+    [current] = await db.select().from(ordersTable).where(eq(ordersTable.id, order.id));
+  }
+  res.json({ paid: current.paidAt !== null, status: current.status, paidAt: current.paidAt });
 });
 
 export default router;

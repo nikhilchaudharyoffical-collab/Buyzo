@@ -154,6 +154,36 @@ export function UpiPaymentCard({
   );
   const note = upiNote();
 
+  // Razorpay: ask the server for this order's payment link. null = still asking.
+  const [gateway, setGateway] = useState<{ enabled: boolean; url?: string; failed?: boolean } | null>(null);
+  const openedKey = `buydo.rzp.${order.id}`;
+  const loadLink = async () => {
+    setGateway(null);
+    try {
+      const result = await customFetch<{ enabled: boolean; url?: string }>(`/api/orders/${encodeURIComponent(order.id)}/payment-link`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ transactionId: order.transactionId }),
+      });
+      setGateway(result);
+      // Go straight to the payment page once. Coming back without paying must not bounce the customer again.
+      if (result.enabled && result.url) {
+        try {
+          if (!window.sessionStorage.getItem(openedKey)) {
+            window.sessionStorage.setItem(openedKey, "1");
+            window.location.assign(result.url);
+          }
+        } catch { /* no storage: the Pay button still works */ }
+      }
+    } catch {
+      setGateway({ enabled: true, failed: true });
+    }
+  };
+  useEffect(() => {
+    void loadLink();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order.id]);
+
   const openApp = (event: MouseEvent<HTMLAnchorElement>) => {
     if (!isPhone()) {
       event.preventDefault();
@@ -326,6 +356,19 @@ export function UpiPaymentCard({
                 <p>We didn't receive your payment in time. You can try again for the same order.</p>
                 <button type="button" className="primary-button wide" onClick={restart}><RefreshCcw size={16} /> Try again</button>
               </div>
+            ) : gateway === null ? (
+              <div className="upi-wait"><span className="upi-radar" /> Opening secure payment...</div>
+            ) : gateway.enabled ? (
+              <>
+                {gateway.url ? (
+                  <a className="upi-step-button upi-gateway-pay" href={gateway.url}>Pay {money(order.total)}</a>
+                ) : (
+                  <button type="button" className="upi-step-button upi-gateway-pay" onClick={() => void loadLink()}><RefreshCcw size={15} /> Payment page didn't load. Try again</button>
+                )}
+                <p className="upi-secure">Secure payment by Razorpay. You'll come back here automatically after paying.</p>
+                {hint && <p className="upi-hint">{hint}</p>}
+                <div className="upi-wait"><span className="upi-radar" /> {returningFromApp ? "Checking your payment..." : "Waiting for your payment..."}</div>
+              </>
             ) : (
               <>
                 <div className="upi-qr-block">

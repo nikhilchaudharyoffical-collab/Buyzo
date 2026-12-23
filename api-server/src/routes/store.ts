@@ -28,6 +28,7 @@ import { DAY_MS, istDay } from "../lib/time";
 import { getDisplayCurrency } from "../lib/settings";
 import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { metaCapiEnabled } from "../lib/meta-capi";
+import { razorpayEnabled } from "../lib/razorpay";
 
 const router: IRouter = Router();
 const analyticsId = "summary";
@@ -577,7 +578,8 @@ router.post("/orders", rateLimit("orders", 10, 10 * 60_000), async (req, res) =>
       const now = new Date();
 
       let payablePaise: number | null = null;
-      if (isUpi) {
+      // Razorpay orders are matched by their payment link, so they need no unique paise amount.
+      if (isUpi && !razorpayEnabled()) {
         const basePaise = Math.round(total * 100);
         if (basePaise <= 0) throw new OrderError(400, "UPI payment requires a price of at least ₹1.");
 
