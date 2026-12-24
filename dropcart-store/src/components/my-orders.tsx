@@ -70,7 +70,7 @@ function OrderCard({ order, onChanged }: { order: MyOrder; onChanged: () => void
       <p className="myo-meta">
         {order.quantity} unit{order.quantity === 1 ? "" : "s"}{(order.freeQuantity ?? 0) > 0 ? ` + ${order.freeQuantity} free` : ""} · {order.paymentMethod === "UPI" ? (order.paidAt ? "Paid by UPI" : "UPI payment pending") : "Cash on delivery"}
         {(order.color || order.size) && <> · {[order.color && `Color: ${order.color}`, order.size && `Size: ${order.size}`].filter(Boolean).join(" · ")}</>}
-        {!cancelled && order.status !== "Delivered" && <> · Delivery by {day(order.deliveryDate)}</>}
+        {!order.isDigital && !cancelled && order.status !== "Delivered" && <> · Delivery by {day(order.deliveryDate)}</>}
       </p>
 
       {order.isDigital && (

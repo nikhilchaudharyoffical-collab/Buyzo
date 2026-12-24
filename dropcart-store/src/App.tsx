@@ -344,6 +344,7 @@ const formatLongDate = (date: string | Date) =>
 
 function InvoiceCard({ d }: { d: InvoiceData }) {
   const isUpi = d.payment === OrderInputPaymentMethod.UPI;
+  const isDigital = d.product.productType === "digital"; // nothing is shipped, so no address or delivery date
   return (
     <div className="invoice invoice-printable">
       <div className="invoice-head">
@@ -359,7 +360,9 @@ function InvoiceCard({ d }: { d: InvoiceData }) {
       </div>
       <div className="invoice-parties">
         <div><span className="field-label">Billed to</span><strong>{d.name}</strong><small>+91 {d.contact}</small></div>
-        <div><span className="field-label">Ship to</span><small className="invoice-address">{d.address}</small></div>
+        {isDigital
+          ? <div><span className="field-label">Delivery</span><small className="invoice-address">Instant digital download</small></div>
+          : <div><span className="field-label">Ship to</span><small className="invoice-address">{d.address}</small></div>}
       </div>
       <div className="invoice-items">
         <div className="invoice-items-head"><span>Item</span><span>Amount</span></div>
@@ -389,11 +392,13 @@ function InvoiceCard({ d }: { d: InvoiceData }) {
       <dl className="invoice-totals">
         <div><dt>Subtotal</dt><dd>{money(d.subtotal)}</dd></div>
         {(d.amountAdjustment ?? 0) > 0 && <div><dt>UPI amount adjustment</dt><dd>−{money(d.amountAdjustment!)}</dd></div>}
-        <div><dt>Delivery</dt><dd className="free">Free</dd></div>
+        {!isDigital && <div><dt>Delivery</dt><dd className="free">Free</dd></div>}
         <div className="grand"><dt>Total payable</dt><dd>{money(d.total)}</dd></div>
       </dl>
       <div className="invoice-foot">
-        <span><Truck size={13} /> Delivery by <strong>{formatDate(d.deliveryDate)}</strong></span>
+        {isDigital
+          ? <span><Download size={13} /> Download after payment</span>
+          : <span><Truck size={13} /> Delivery by <strong>{formatDate(d.deliveryDate)}</strong></span>}
         <span>{isUpi ? "Payment: UPI" : "Payment: Cash on delivery"}</span>
       </div>
     </div>
@@ -556,7 +561,9 @@ function PurchaseModal({
             <span className="eyebrow green">{confirmedUpi ? (confirmed.paidAt || confirmed.status === "Confirmed" ? "Order confirmed · UPI paid" : "Order placed · UPI selected") : "Order confirmed"}</span>
             <h2>You're all set, {confirmed.customerName.split(" ")[0]}.</h2>
             <p>Your order <strong>#{confirmed.id}</strong> has been placed. Keep the invoice below for your records.</p>
-            <div className="success-delivery"><Truck size={19} /><span>Arriving by <strong>{formatDate(confirmed.deliveryDate)}</strong></span></div>
+            {isDigital
+              ? <div className="success-delivery"><Download size={19} /><span><strong>Instant digital download</strong></span></div>
+              : <div className="success-delivery"><Truck size={19} /><span>Arriving by <strong>{formatDate(confirmed.deliveryDate)}</strong></span></div>}
 
             <div className={`confirm-pay ${confirmedUpi ? "upi" : "cod"}`}>
               <span className="confirm-pay-icon">{confirmedUpi ? <PayIcon brand="upi" size={22} /> : <Package size={18} />}</span>
