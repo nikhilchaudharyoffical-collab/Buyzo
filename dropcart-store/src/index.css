@@ -1224,32 +1224,32 @@ input:focus, textarea:focus, select:focus { border-color: var(--purple); box-sha
 }
 
 /* =====================================================================
-   BUYDO — "PREMIUM EDITORIAL" THEME (v2)
-   Warm ivory paper · ink · deep forest · brass · terracotta
+   BUYDO — STOREFRONT "MIDNIGHT & LAVENDER" THEME (v3)
+   Lavender paper #f8f7ff · midnight ink #02040e · soft indigo accents
    Display: Playfair Display · UI: Inter
    This layer deliberately overrides the legacy dark / orange styles above.
    No layout logic is changed: only colour, type, spacing and surface.
    ===================================================================== */
 :root {
-  --ed-paper: #F6F1E7;
-  --ed-paper-deep: #EFE8DA;
-  --ed-card: #FCF9F2;
-  --ed-white: #FFFDF9;
-  --ed-soft: #EDE5D6;
-  --ed-line: #D8CCB8;
-  --ed-line-soft: #E6DDCD;
-  --ed-ink: #1C1A16;
-  --ed-muted: #6B6156;
-  --ed-faint: #8D8377;
-  --ed-forest: #1F3D33;
-  --ed-forest-deep: #163027;
-  --ed-forest-soft: #E7EFE9;
-  --ed-brass: #A9843F;
-  --ed-brass-light: #C9A25E;
-  --ed-brass-ink: #7A5A24;
-  --ed-brass-soft: #F3E9D2;
-  --ed-terracotta: #A85432;
-  --ed-terracotta-ink: #8C4427;
+  --ed-paper: #f8f7ff;
+  --ed-paper-deep: #f0eefb;
+  --ed-card: #f8f7ff;
+  --ed-white: #f8f7ff;
+  --ed-soft: #efedf9;
+  --ed-line: #dedbf0;
+  --ed-line-soft: #e8e6f5;
+  --ed-ink: #02040e;
+  --ed-muted: #525166;
+  --ed-faint: #717087;
+  --ed-forest: #02040e;
+  --ed-forest-deep: #12172b;
+  --ed-forest-soft: #efedf9;
+  --ed-brass: #5b50a0;
+  --ed-brass-light: #b9b2e8;
+  --ed-brass-ink: #433a82;
+  --ed-brass-soft: #ece9fa;
+  --ed-terracotta: #9a4a5c;
+  --ed-terracotta-ink: #7e3547;
   --ed-danger: #A23B30;
   --ed-serif: "Playfair Display", "Iowan Old Style", Georgia, "Times New Roman", serif;
   --ed-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
@@ -1258,21 +1258,18 @@ body { background: var(--ed-paper); color: var(--ed-ink); font-family: var(--ed-
 
 /* ---------- Storefront tokens ---------- */
 .sf {
-  --sf-ink: #1C1A16;
-  --sf-muted: #6B6156;
-  --sf-line: #D8CCB8;
-  --sf-soft: #EDE5D6;
-  --sf-brand: #1F3D33;
-  --sf-brand-deep: #163027;
-  --sf-green: #2E6B52;
-  --sf-amber: #8A6A2C;
-  --sf-card: #FCF9F2;
-  --sf-card-hover: #F1EADD;
+  --sf-ink: #02040e;
+  --sf-muted: #525166;
+  --sf-line: #dedbf0;
+  --sf-soft: #efedf9;
+  --sf-brand: #02040e;
+  --sf-brand-deep: #12172b;
+  --sf-green: #02040e;
+  --sf-amber: #9a6a1a;
+  --sf-card: #f8f7ff;
+  --sf-card-hover: #efedf9;
   background-color: var(--ed-paper);
-  background-image:
-    radial-gradient(1100px 520px at 88% -8%, rgba(169, 132, 63, .10), transparent 62%),
-    radial-gradient(900px 520px at -5% 24%, rgba(31, 61, 51, .06), transparent 58%);
-  background-repeat: no-repeat;
+  background-image: none;
   color: var(--sf-ink);
   font-family: var(--ed-sans);
   line-height: 1.55;
@@ -3180,3 +3177,176 @@ body { background: var(--ed-paper); color: var(--ed-ink); font-family: var(--ed-
 .upi-card .rzp-trust li { display: grid; justify-items: center; gap: 6px; padding: 10px 4px; border: 1px solid var(--u-line); border-radius: 14px; background: rgba(246, 241, 231, .05); color: #F6F1E7; font-size: 10.5px; line-height: 1.3; text-align: center; }
 .upi-card .rzp-trust svg { color: #E2C17E; }
 .upi-card .rzp-note { margin: 0; text-align: center; font-size: 10.5px; line-height: 1.45; color: var(--u-muted); }
+
+/* =====================================================================
+   STOREFRONT THEME v3 — "MIDNIGHT & LAVENDER" COLOUR LOCK
+   Page + all cards: #f8f7ff · Buttons, footer & former greens: #02040e
+   Only storefront selectors are touched; the admin dashboard is untouched.
+   ===================================================================== */
+
+/* ---------- Legacy hard-coded colours brought onto the new palette ---------- */
+body { background: #f8f7ff; }
+.sf ::selection { background: #02040e; color: #f8f7ff; }
+.sf-topline { color: #f8f7ff; border-bottom-color: #12172b; }
+.sf-topline svg { color: #b9b2e8; }
+.sf-header { background: rgba(248, 247, 255, .94); }
+.sf-thumbs button:hover { border-color: #b3addc; }
+.sf-stage { background: #f8f7ff; box-shadow: 0 1px 0 rgba(255, 255, 255, .85) inset, 0 30px 60px -42px rgba(2, 4, 14, .22); }
+.sf-stage::after { border-color: rgba(2, 4, 14, .08); }
+.sf-new, .sf-arrow { background: rgba(248, 247, 255, .94); }
+.sf-arrow { box-shadow: 0 8px 20px -12px rgba(2, 4, 14, .28); }
+.sf-arrow:hover { background: #02040e; border-color: #02040e; color: #f8f7ff; }
+.sf-swatches button { border-color: rgba(2, 4, 14, .22); }
+.sf-bundle-list > button:hover:not(:disabled) { border-color: #b3addc; background: rgba(2, 4, 14, .03); }
+.sf-bundle-list > button.selected { background: rgba(2, 4, 14, .045); }
+.sf-bundle-radio { border-color: #a7a3c2; }
+.sf-bundle-list button.selected .sf-bundle-radio { border-color: #02040e; background: #f8f7ff; }
+.sf .sf-ship { background: #f8f7ff; }
+.sf .sf-ship.digital { border-color: var(--ed-line); background: var(--ed-forest-soft); color: #02040e; }
+.sf .sf-ship.digital strong { color: #02040e; }
+.sf .sf-ship.digital span { color: var(--ed-muted); }
+.sf .sf-cta:disabled { background: #e7e4f3; border-color: #d5d1e9; color: #6c6a80; }
+.sf .sf-about > p { color: #3b3a50; }
+.sf .sf-cta:hover:not(:disabled), .sf .primary-button:hover:not(:disabled) { box-shadow: 0 14px 28px -16px rgba(2, 4, 14, .45); }
+.sf-stars { color: var(--ed-brass-ink); }
+.sf-stars svg, .rv-stars, .rv-bars li svg, .myo-starpick button.on, .sf-starrow { color: #d6921f; }
+.rv-bars i { background: #e5e2f2; }
+.rv-card p { color: #303044; }
+
+/* Footer: solid midnight */
+.sf-footer { background: #02040e; background-image: none; color: #f8f7ff; }
+.sf-footer::before { background: linear-gradient(90deg, #02040e 0 34%, #453f88 34% 67%, #8f88d4 67% 100%); }
+.sf-footer p { color: #c7c5e2; }
+.sf-pay { color: #f8f7ff; }
+.sf-footer small { color: #918eab; }
+.sf-footer-links a { color: #dedcf2; }
+.sf-footer-links a:hover { color: #ffffff; border-bottom-color: var(--ed-brass-light); }
+
+/* Sticky buy bar + preview reader */
+.sf .sf-sticky { background: rgba(248, 247, 255, .96); box-shadow: 0 22px 48px -20px rgba(2, 4, 14, .24); }
+.sf-book-preview-arrow { background: rgba(248, 247, 255, .95); }
+.sf-book-preview-arrow:hover { background: #02040e; border-color: #02040e; color: #f8f7ff; }
+.sf-book-preview-pages button.active, .sf-preview-pages button.active { border-color: #02040e; background: #02040e; color: #ffffff; }
+.sf-preview-layer { background: rgba(2, 4, 14, .58); }
+.sf-preview-modal { border-color: var(--ed-line); box-shadow: 0 44px 110px -30px rgba(2, 4, 14, .38), 0 1px 0 rgba(255, 255, 255, .8) inset; }
+.sf-preview-stage { background: radial-gradient(circle at 50% 42%, rgba(255, 255, 255, .72), transparent 68%), var(--ed-paper-deep); }
+.sf-preview-arrow { background: rgba(248, 247, 255, .94); box-shadow: 0 10px 24px -14px rgba(2, 4, 14, .28); }
+.sf-preview-arrow:hover { background: #02040e; border-color: #02040e; color: #f8f7ff; }
+.sf-preview-buy { color: #f8f7ff; }
+
+/* Modal backdrops + surfaces */
+.modal-backdrop, .sf .modal-backdrop:not(.upi-layer), .modal-backdrop.myo-layer { background: rgba(2, 4, 14, .55); }
+.purchase-modal, .editor-modal, .sf .purchase-modal, .sf .editor-modal { background: #f8f7ff; box-shadow: 0 44px 110px -34px rgba(2, 4, 14, .38); }
+.co-steps { color: var(--ed-faint); }
+.myo-steps li { color: var(--ed-faint); }
+.myo-starpick button { color: #c5c1d4; }
+.myo-note { color: var(--ed-ink); }
+
+/* Checkout + payment choices */
+.sf .checkout-product { background: #f8f7ff; }
+.sf .checkout-product img { background: #f8f7ff; }
+.checkout-digital-note { border-color: var(--ed-line); background: var(--ed-forest-soft); color: #02040e; }
+.checkout-digital-note strong { color: #02040e; }
+.checkout-bogo.on { background: var(--ed-forest-soft); color: #02040e; border: 1px solid var(--ed-line); }
+.checkout-bogo.off { background: var(--ed-paper-deep); color: var(--ed-muted); border: 1px solid var(--ed-line); }
+.sf input::placeholder, .sf textarea::placeholder { color: #8987a0; }
+.sf .payment-option:hover, .sf .payment-option.upi-option:hover { border-color: #b3addc; }
+.sf .payment-option.upi-option { background: #f8f7ff; border-color: var(--ed-line); }
+.sf .payment-option.selected, .sf .payment-option.upi-option.selected { border-color: #02040e; background: #f8f7ff; box-shadow: inset 3px 0 0 #02040e; }
+.sf .payment-icon, .sf .payment-icon.upi { background: #ece9fa; color: #02040e; }
+
+/* Confirmation, invoice + digital notices */
+.success-check { box-shadow: 0 14px 26px -14px rgba(2, 4, 14, .45); }
+.success-delivery, .digital-confirmed, .myo-digital { border-color: var(--ed-line); }
+.success-delivery strong, .digital-confirmed > div strong, .myo-digital > div strong, .invoice-bogo.on, .myo-note.good { color: #02040e; }
+.digital-confirmed > div small, .myo-digital > div small { color: var(--ed-muted); }
+.invoice-item.free { background: var(--ed-soft); }
+
+/* Legal pages */
+.sf-legal-body { background: #f8f7ff; box-shadow: 0 24px 50px -42px rgba(2, 4, 14, .18); }
+.sf-legal-contact { border: 1px solid var(--ed-line); border-left: 3px solid #02040e; background: #f8f7ff; color: #02040e; }
+
+/* ---------- UPI / Razorpay modal: light #f8f7ff card, midnight actions ---------- */
+.upi-layer { background: rgba(2, 4, 14, .62); }
+.sf .upi-card, .upi-card {
+  --u-muted: #5c5b72;
+  --u-line: #dedbf0;
+  --u-glass: #efedf9;
+  --u-teal: #02040e;
+  --u-coral: #b3413a;
+  --u-gold: #433a82;
+  border: 1px solid var(--ed-line);
+  background: #f8f7ff;
+  color: #02040e;
+  box-shadow: 0 36px 90px -24px rgba(2, 4, 14, .45);
+}
+.upi-card .upi-title,
+.upi-card .upi-timer b,
+.upi-card .upi-order-summary strong,
+.upi-card .upi-details dd,
+.upi-card .upi-note span,
+.upi-card .upi-expired strong,
+.upi-card .upi-done strong { color: #02040e; }
+.upi-card .upi-title-block small,
+.upi-card .upi-qr-block p,
+.upi-card .upi-divider,
+.upi-card .upi-secure { color: var(--u-muted); }
+.upi-card .upi-ring .track { stroke: var(--u-line); }
+.upi-card .upi-timer.low b,
+.upi-card .upi-timer.expired b { color: var(--u-coral); }
+.upi-card .upi-amount,
+.upi-card .upi-order-summary,
+.upi-card .upi-app,
+.upi-card .upi-details { border-color: var(--u-line); background: #f8f7ff; }
+.upi-card .upi-app:hover { border-color: #02040e; background: #efedf9; box-shadow: none; }
+.upi-card .upi-amount small,
+.upi-card .upi-order-summary small { color: var(--u-gold); }
+.upi-card .upi-amount strong { color: #02040e; -webkit-text-fill-color: #02040e; background: none; }
+.upi-card .upi-order-summary p { color: var(--u-muted); }
+.upi-card .upi-qr { border: 1px solid var(--u-line); background: #ffffff; box-shadow: 0 14px 30px -16px rgba(2, 4, 14, .3); }
+.upi-card .upi-divider::before, .upi-card .upi-divider::after { background: var(--u-line); }
+.upi-card .upi-app { color: #02040e; }
+.upi-card .upi-app strong { color: #02040e; }
+.upi-card .upi-app-plate.upi-app-plus,
+.upi-card .upi-app-plus { border: 1px dashed #b7b1da; background: #efedf9; color: #02040e; box-shadow: none; }
+.upi-card .upi-hint { border: 1px solid #cfc9ea; border-radius: 3px; background: #efedf9; color: var(--u-gold); }
+.upi-card .upi-copy { border: 1px solid var(--u-line); background: #efedf9; color: #02040e; }
+.upi-card .upi-copy:hover { border-color: #02040e; background: #02040e; color: #ffffff; }
+.upi-card .upi-wait { color: var(--u-gold); }
+.upi-card .upi-radar { background: var(--u-gold); box-shadow: 0 0 0 4px rgba(67, 58, 130, .12); }
+.upi-card .upi-ring .bar { filter: drop-shadow(0 0 4px rgba(67, 58, 130, .3)); }
+.upi-card .upi-timer.low .upi-ring .bar { filter: drop-shadow(0 0 5px rgba(179, 65, 58, .35)); }
+.upi-card .upi-paid { border: 0; background: #02040e; color: #ffffff; box-shadow: none; }
+.upi-card .upi-paid:hover:not(:disabled) { background: #12172b; }
+.upi-card .upi-paid:disabled { opacity: .6; }
+.upi-card .upi-cancel { border: 1px solid var(--u-line); background: transparent; color: var(--u-muted); }
+.upi-card .upi-cancel:hover { border-color: #d6a5a5; background: #f8e9e9; color: #8a2f2d; }
+.upi-card .upi-expired p,
+.upi-card .upi-done p { color: var(--u-muted); }
+.upi-card .upi-done-check { filter: drop-shadow(0 8px 14px rgba(2, 4, 14, .14)); }
+.upi-card .upi-done-check circle { fill: #efedf9; stroke: #02040e; }
+.upi-card .upi-done-check path { stroke: #02040e; }
+.upi-card .upi-step { color: #02040e; }
+.upi-card .upi-step > b { background: #02040e; color: #ffffff; }
+.upi-card .upi-step-button { background: #02040e; color: #ffffff; }
+.upi-card .upi-step-button:hover { background: #12172b; }
+.upi-card .upi-backup-toggle,
+.upi-card .upi-backup-title { color: var(--u-gold); }
+.upi-card .upi-step-tip { color: var(--u-muted); }
+.upi-card .rzp-pay { border: 1px solid #02040e; background: #02040e; color: #ffffff; box-shadow: 0 14px 28px -14px rgba(2, 4, 14, .5); }
+.upi-card .rzp-pay:hover:not(:disabled) { background: #12172b; border-color: #12172b; }
+.upi-card .rzp-pay:focus-visible { outline: 2px solid #02040e; outline-offset: 3px; }
+.upi-card .rzp-trust li { border: 1px solid var(--u-line); background: #f8f7ff; color: #02040e; }
+.upi-card .rzp-trust svg { color: var(--u-gold); }
+.upi-card .rzp-apps,
+.upi-card .rzp-note { color: var(--u-muted); }
+
+/* ---------- Final polish: focus rings, BOGO strip, button label tone ---------- */
+.sf input:focus, .sf textarea:focus, .sf select:focus {
+  border-color: #02040e;
+  box-shadow: 0 0 0 3px rgba(2, 4, 14, .10);
+}
+.sf-bogo-strip { border-color: #c9c3ee; }
+.sf .sf-cta, .sf .primary-button, .sf-book-preview-buy, .sf-preview-buy, .sf-off, .success-check { color: #f8f7ff; }
+.sf .co-steps li.done span, .sf .co-steps li.active span, .myo-steps li.done span { color: #f8f7ff; }
+.sf .myo-digital .secondary-button small { color: #c7c5e2; }

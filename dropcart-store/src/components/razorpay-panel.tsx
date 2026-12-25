@@ -80,7 +80,7 @@ export function RazorpayPanel({ order, session, secondsLeft, checking, hint, onR
       prefill: { name: order.customerName, contact: order.customerContact },
       // The store takes UPI only.
       method: { upi: true, card: false, netbanking: false, wallet: false, emi: false, paylater: false },
-      theme: { color: "#1F3D33" },
+      theme: { color: "#02040e" },
       timeout: Math.max(60, secondsLeft),
       retry: { enabled: true },
       modal: { confirm_close: true, ondismiss: () => setBusy(false) },
