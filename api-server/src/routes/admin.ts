@@ -1,6 +1,6 @@
 import { Router, type IRouter } from "express";
 import { and, count, desc, eq, inArray, lt, sql } from "drizzle-orm";
-import { analyticsDailyTable, db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productsTable, reviewsTable } from "@workspace/db";
+import { analyticsDailyTable, db, listenerHeartbeatsTable, ordersTable, paymentEventsTable, productAnalyticsDailyTable, productsTable, reviewsTable } from "@workspace/db";
 import { fulfillDigitalOrder, markOrderPaid } from "./payments";
 import { digitalEmailEnabled, getCurrencyRates, reviewsSwitchOn, setCurrencyRates, setDigitalEmailEnabled, setReviewsSwitch } from "../lib/settings";
 import { requireAdminAuth } from "./store";
@@ -375,6 +375,174 @@ router.get("/analytics", async (req, res) => {
   });
 });
 
+// ================= Per-product analytics =================
+router.get("/products/:productId/analytics", async (req, res) => {
+  const productId = String(req.params.productId ?? "");
+  const [product] = await db.select().from(productsTable).where(eq(productsTable.id, productId));
+  if (!product) {
+    res.status(404).json({ error: "Product not found" });
+    return;
+  }
+
+  const requested = Number(req.query.days);
+  const now = new Date();
+  const todayKey = istDay(now);
+  const fromParam = typeof req.query.from === "string" ? req.query.from : "";
+  const toParam = typeof req.query.to === "string" ? req.query.to : "";
+  let days = [7, 30, 90, 365].includes(requested) ? requested : 30;
+  let fromKey = shiftDay(todayKey, -(days - 1));
+
+  if (fromParam || toParam) {
+    const validDate = (value: string) => {
+      const parsed = new Date(`${value}T00:00:00.000Z`);
+      return /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+    };
+    if (!validDate(fromParam) || !validDate(toParam) || fromParam > toParam || toParam > todayKey) {
+      res.status(400).json({ error: "Choose a valid date range ending today or earlier" });
+      return;
+    }
+    days = Math.floor((Date.parse(`${toParam}T00:00:00.000Z`) - Date.parse(`${fromParam}T00:00:00.000Z`)) / DAY_MS) + 1;
+    if (days > 365) {
+      res.status(400).json({ error: "Date range cannot exceed 365 days" });
+      return;
+    }
+    fromKey = fromParam;
+  }
+
+  const curKeys = Array.from({ length: days }, (_, i) => shiftDay(fromKey, i));
+  const prevKeys = Array.from({ length: days }, (_, i) => shiftDay(fromKey, i - days));
+  const curSet = new Set(curKeys);
+  const prevSet = new Set(prevKeys);
+
+  const [allOrders, dailyRows, reviewRows] = await Promise.all([
+    db.select().from(ordersTable).where(eq(ordersTable.productId, productId)),
+    db.select().from(productAnalyticsDailyTable).where(eq(productAnalyticsDailyTable.productId, productId)),
+    db.select().from(reviewsTable).where(eq(reviewsTable.productId, productId)),
+  ]);
+  const daily = new Map(dailyRows.map((r) => [r.day, r]));
+  const valid = (o: (typeof allOrders)[number]) => o.status !== "Cancelled";
+  const inCur = allOrders.filter((o) => curSet.has(istDay(o.createdAt)));
+  const inPrev = allOrders.filter((o) => prevSet.has(istDay(o.createdAt)));
+
+  const summarize = (orders: typeof allOrders, keys: string[]) => {
+    const ok = orders.filter(valid);
+    const revenue = ok.reduce((s, o) => s + o.total, 0);
+    const visits = keys.reduce((s, k) => s + (daily.get(k)?.visits ?? 0), 0);
+    const clicks = keys.reduce((s, k) => s + (daily.get(k)?.clicks ?? 0), 0);
+    return {
+      revenue: round(revenue, 2),
+      orders: ok.length,
+      units: ok.reduce((s, o) => s + o.quantity, 0),
+      aov: ok.length ? round(revenue / ok.length, 2) : 0,
+      visits,
+      clicks,
+      conversion: visits ? round((ok.length / visits) * 100, 2) : 0,
+      clickRate: visits ? round((clicks / visits) * 100, 1) : 0,
+      cancelRate: orders.length ? round(((orders.length - ok.length) / orders.length) * 100, 1) : 0,
+      customers: new Set(ok.map((o) => o.customerContact.toLowerCase())).size,
+    };
+  };
+  const cur = summarize(inCur, curKeys);
+  const prev = summarize(inPrev, prevKeys);
+
+  const series = curKeys.map((key) => {
+    const date = new Date(`${key}T00:00:00.000Z`);
+    const dayOrders = inCur.filter((o) => istDay(o.createdAt) === key && valid(o));
+    return {
+      date: key,
+      label: istLabel(date),
+      visits: daily.get(key)?.visits ?? 0,
+      clicks: daily.get(key)?.clicks ?? 0,
+      orders: dayOrders.length,
+      revenue: round(dayOrders.reduce((s, o) => s + o.total, 0), 2),
+    };
+  });
+
+  const byStatus = STATUSES.map((name) => ({ name, count: inCur.filter((o) => o.status === name).length }));
+  const byPayment = ["COD", "UPI"].map((name) => {
+    const rows = inCur.filter((o) => valid(o) && o.paymentMethod === name);
+    return { name, count: rows.length, revenue: round(rows.reduce((s, o) => s + o.total, 0), 2) };
+  });
+
+  const sortedOrders = [...allOrders].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const recentOrders = sortedOrders.slice(0, 8).map((o) => ({
+    id: o.id,
+    productId: o.productId,
+    productName: o.productName,
+    color: o.color,
+    size: o.size,
+    quantity: o.quantity,
+    freeQuantity: o.freeQuantity,
+    total: o.total,
+    paymentMethod: o.paymentMethod,
+    status: o.status,
+    deliveryDate: o.deliveryDate,
+    createdAt: o.createdAt,
+    customerName: o.customerName,
+    customerContact: o.customerContact,
+    address: o.address,
+    transactionId: o.transactionId,
+    paidAt: o.paidAt,
+    refundStatus: o.refundStatus,
+    returnStatus: o.returnStatus,
+  }));
+
+  const allValid = allOrders.filter(valid);
+  const allRevenue = allValid.reduce((s, o) => s + o.total, 0);
+  const soldInRange = inCur.filter(valid).reduce((s, o) => s + o.quantity, 0);
+  const perDay = soldInRange / days;
+
+  const published = reviewRows.filter((r) => r.status === "published");
+  const breakdown: Record<string, number> = { "1": 0, "2": 0, "3": 0, "4": 0, "5": 0 };
+  for (const r of published) breakdown[String(r.rating)] = (breakdown[String(r.rating)] ?? 0) + 1;
+
+  res.json({
+    product: {
+      id: product.id,
+      name: product.name,
+      category: product.category,
+      productType: product.productType === "digital" ? "digital" : "physical",
+      price: product.price,
+      compareAtPrice: product.compareAtPrice,
+      stock: product.stock,
+      image: product.images[0] ?? "",
+    },
+    days,
+    from: curKeys[0],
+    to: curKeys[curKeys.length - 1],
+    generatedAt: now.toISOString(),
+    kpis: cur,
+    previous: prev,
+    series,
+    byStatus,
+    byPayment,
+    recentOrders,
+    allTime: {
+      revenue: round(allRevenue, 2),
+      orders: allValid.length,
+      units: allValid.reduce((s, o) => s + o.quantity, 0),
+      visits: dailyRows.reduce((s, r) => s + r.visits, 0),
+      clicks: dailyRows.reduce((s, r) => s + r.clicks, 0),
+      firstOrderAt: sortedOrders.length ? sortedOrders[sortedOrders.length - 1].createdAt : null,
+      lastOrderAt: sortedOrders.length ? sortedOrders[0].createdAt : null,
+    },
+    inventory: {
+      productType: product.productType === "digital" ? "digital" : "physical",
+      stock: product.stock,
+      soldInRange,
+      perDay: round(perDay, 2),
+      daysLeft: perDay > 0 ? Math.floor(product.stock / perDay) : null,
+    },
+    reviews: {
+      total: reviewRows.length,
+      published: published.length,
+      hidden: reviewRows.length - published.length,
+      average: published.length ? round(published.reduce((s, r) => s + r.rating, 0) / published.length, 1) : 0,
+      breakdown,
+    },
+  });
+});
+
 // ================= Customers (everything users typed at checkout) =================
 router.get("/customers", async (_req, res) => {
   const rows = await db.select().from(ordersTable).orderBy(desc(ordersTable.createdAt));
@@ -460,7 +628,8 @@ router.post("/data/purge", async (req, res) => {
     if (target === "analytics") {
       if (all) {
         const deleted = await db.delete(analyticsDailyTable).returning({ d: analyticsDailyTable.day });
-        res.json({ deleted: deleted.length });
+        const deletedProduct = await db.delete(productAnalyticsDailyTable).returning({ d: productAnalyticsDailyTable.day });
+        res.json({ deleted: deleted.length + deletedProduct.length });
         return;
       }
       if (olderThanDays === null || olderThanDays <= 0) {
@@ -469,7 +638,8 @@ router.post("/data/purge", async (req, res) => {
       }
       const cutoff = istDay(new Date(Date.now() - olderThanDays * DAY_MS));
       const deleted = await db.delete(analyticsDailyTable).where(lt(analyticsDailyTable.day, cutoff)).returning({ d: analyticsDailyTable.day });
-      res.json({ deleted: deleted.length });
+      const deletedProduct = await db.delete(productAnalyticsDailyTable).where(lt(productAnalyticsDailyTable.day, cutoff)).returning({ d: productAnalyticsDailyTable.day });
+      res.json({ deleted: deleted.length + deletedProduct.length });
       return;
     }
 

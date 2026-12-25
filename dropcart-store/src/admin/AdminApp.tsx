@@ -95,6 +95,25 @@ type Analytics = {
   projection: { next7Revenue: number };
 };
 
+type ProductKpis = Omit<Kpis, "newCustomers" | "repeatRate">;
+
+type ProductAnalytics = {
+  product: { id: string; name: string; category: string; productType: "physical" | "digital"; price: number; compareAtPrice: number; stock: number; image: string };
+  days: number;
+  from: string;
+  to: string;
+  generatedAt: string;
+  kpis: ProductKpis;
+  previous: ProductKpis;
+  series: { date: string; label: string; visits: number; clicks: number; orders: number; revenue: number }[];
+  byStatus: { name: string; count: number }[];
+  byPayment: { name: string; count: number; revenue: number }[];
+  recentOrders: Order[];
+  allTime: { revenue: number; orders: number; units: number; visits: number; clicks: number; firstOrderAt: string | null; lastOrderAt: string | null };
+  inventory: { productType: "physical" | "digital"; stock: number; soldInRange: number; perDay: number; daysLeft: number | null };
+  reviews: { total: number; published: number; hidden: number; average: number; breakdown: Record<string, number> };
+};
+
 type Customer = {
   name: string;
   contact: string;
@@ -118,7 +137,7 @@ type DatabaseOverview = {
   sizes: { name: string; bytes: number }[];
 };
 
-type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "instagram" | "currency" | "deliveries" | "data";
+type AdminTab = "overview" | "orders" | "returns" | "reviews" | "customers" | "products" | "productStats" | "instagram" | "currency" | "deliveries" | "data";
 type ProductForm = ProductInput;
 type ProductNumericField = "price" | "compareAtPrice" | "stock" | "rating" | "reviewCount";
 type BundleDraft = { quantity: string; price: string; label: string; badge: string };
@@ -317,6 +336,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
   const [fromDate, setFromDate] = useState(() => shiftDate(indiaDay(), -29));
   const [toDate, setToDate] = useState(today);
   const [search, setSearch] = useState("");
+  const [statsProductId, setStatsProductId] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const queryClient = useQueryClient();
@@ -328,6 +348,12 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
   const settings = useQuery({ queryKey: ["admin", "settings"], queryFn: () => request<{ reviewsEnabled: boolean; digitalEmailEnabled: boolean; currencyRates: Record<string, number> }>("/api/admin/settings") });
   const customers = useQuery({ queryKey: ["admin", "customers"], queryFn: () => request<Customer[]>("/api/admin/customers") });
   const products = useQuery({ queryKey: ["admin", "products"], queryFn: () => request<Product[]>("/api/products") });
+  const statsProduct = (products.data ?? []).find((item) => item.id === statsProductId) ?? products.data?.[0];
+  const productAnalytics = useQuery({
+    queryKey: ["admin", "product-analytics", statsProduct?.id, fromDate, toDate],
+    queryFn: () => request<ProductAnalytics>(`/api/admin/products/${encodeURIComponent(statsProduct!.id)}/analytics?from=${fromDate}&to=${toDate}`),
+    enabled: tab === "productStats" && !!statsProduct && fromDate <= toDate && toDate <= today,
+  });
   const database = useQuery({ queryKey: ["admin", "database"], queryFn: () => request<DatabaseOverview>("/api/admin/db/overview") });
 
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["admin"] });
@@ -411,6 +437,12 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
     }
   };
 
+  const openProductStats = (productId: string) => {
+    setStatsProductId(productId);
+    setTab("productStats");
+    setSearch("");
+  };
+
   const tabs: { id: AdminTab; label: string; icon: typeof Activity }[] = [
     { id: "overview", label: "Overview", icon: BarChart3 },
     { id: "orders", label: "Orders", icon: ShoppingBag },
@@ -418,6 +450,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
     { id: "reviews", label: "Reviews", icon: MessageSquareText },
     { id: "customers", label: "Customers", icon: Users },
     { id: "products", label: "Products", icon: Package },
+    { id: "productStats", label: "Product stats", icon: Activity },
     { id: "instagram", label: "Instagram", icon: Camera },
     { id: "currency", label: "Currencies", icon: CircleDollarSign },
     { id: "deliveries", label: "Deliveries", icon: Mail },
@@ -445,7 +478,7 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
         <header className="bd-topbar">
           <div><span className="bd-overline">BUYDO / ADMIN</span><h1>{tabs.find((item) => item.id === tab)?.label}</h1></div>
           <div className="bd-top-actions">
-            {tab === "overview" && <>
+            {(tab === "overview" || tab === "productStats") && <>
               <label className="bd-period"><CalendarDays size={15} /><select value={rangePreset} onChange={(event) => selectRange(event.target.value)}><option value="7">Last 7 days</option><option value="30">Last 30 days</option><option value="90">Last 90 days</option><option value="365">Last 365 days</option><option value="custom">Custom range</option></select><ChevronDown size={14} /></label>
               <label className="bd-date-filter"><span>From</span><input type="date" value={fromDate} max={toDate} onChange={(event) => { const value = event.target.value; setRangePreset("custom"); setFromDate(value); if (value > toDate) setToDate(value); }} /><span>To</span><input type="date" value={toDate} min={fromDate} max={today} onChange={(event) => { const value = event.target.value; setRangePreset("custom"); setToDate(value); if (value < fromDate) setFromDate(value); }} /></label>
             </>}
@@ -460,7 +493,8 @@ function AdminWorkspace({ onSignOut }: { onSignOut: () => void }) {
         {tab === "returns" && <ReturnsView orders={orders.data ?? []} pending={refundDone.isPending || returnDecision.isPending} onReturnDecision={returnDecision.mutate} onRefundDone={refundDone.mutate} />}
         {tab === "reviews" && <ReviewsView reviewsEnabled={settings.data?.reviewsEnabled} onToggleReviews={reviewsSwitch.mutate} switching={reviewsSwitch.isPending} reviews={reviews.data ?? []} loading={reviews.isLoading} error={reviews.error} pending={reviewVisibility.isPending || reviewDelete.isPending} onVisibility={reviewVisibility.mutate} onDelete={reviewDelete.mutate} />}
         {tab === "customers" && <CustomersView customers={matchingCustomers} loading={customers.isLoading} error={customers.error} search={search} setSearch={setSearch} />}
-        {tab === "products" && <ProductsView products={products.data ?? []} loading={products.isLoading} error={products.error} saveProduct={saveProduct.mutateAsync} deleteProduct={deleteProduct.mutate} pending={saveProduct.isPending || deleteProduct.isPending} />}
+        {tab === "products" && <ProductsView products={products.data ?? []} loading={products.isLoading} error={products.error} saveProduct={saveProduct.mutateAsync} deleteProduct={deleteProduct.mutate} pending={saveProduct.isPending || deleteProduct.isPending} onOpenStats={openProductStats} />}
+        {tab === "productStats" && <ProductStatsView products={products.data ?? []} productId={statsProduct?.id ?? ""} onSelectProduct={setStatsProductId} data={productAnalytics.data} loading={products.isLoading || (productAnalytics.isLoading && !!statsProduct)} error={productAnalytics.error} onRetry={() => { void productAnalytics.refetch(); }} fromDate={fromDate} toDate={toDate} />}
         {tab === "instagram" && <InstagramPanel />}
         {tab === "currency" && <CurrencySettings rates={settings.data?.currencyRates} loading={settings.isLoading} error={settings.error} onSaved={() => { refresh(); setNotice("Currency rates saved. Storefront display prices are updated."); }} />}
         {tab === "deliveries" && <DigitalDeliverySettings enabled={settings.data?.digitalEmailEnabled ?? false} loading={settings.isLoading} switching={digitalEmailSwitch.isPending} onToggle={(enabled) => digitalEmailSwitch.mutate(enabled)} />}
@@ -664,7 +698,31 @@ function ColorPreview({ src }: { src: string }) {
     : <span className="bd-color-preview-fallback" aria-hidden="true">Color</span>;
 }
 
-function ProductsView({ products, loading, error, saveProduct, deleteProduct, pending }: { products: Product[]; loading: boolean; error: Error | null; saveProduct: (variables: { id?: string; data: ProductForm }) => Promise<Product>; deleteProduct: (id: string) => void; pending: boolean }) {
+function ProductStorefrontStrip({ product, onOpenStats }: { product: Product; onOpenStats: (productId: string) => void }) {
+  const [state, setState] = useState<"idle" | "done" | "failed">("idle");
+  const href = `${window.location.origin}/?product=${encodeURIComponent(product.id)}`;
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(href); setState("done"); } catch { setState("failed"); }
+    window.setTimeout(() => setState("idle"), 1800);
+  };
+  return (
+    <div className="bd-product-strip">
+      <a className="bd-product-link" href={href} target="_blank" rel="noreferrer" title="Open this product's storefront page in a new tab">
+        <Eye size={13} />
+        <span>{href.replace(/^https?:\/\//, "")}</span>
+      </a>
+      <button type="button" className="bd-strip-button" onClick={() => void copy()} aria-label={`Copy storefront link for ${product.name}`}>
+        {state === "done" ? <Check size={13} /> : <Copy size={13} />}
+        {state === "done" ? "Copied" : state === "failed" ? "Copy failed" : "Copy link"}
+      </button>
+      <button type="button" className="bd-strip-button" onClick={() => onOpenStats(product.id)}>
+        <BarChart3 size={13} /> Statistics
+      </button>
+    </div>
+  );
+}
+
+function ProductsView({ products, loading, error, saveProduct, deleteProduct, pending, onOpenStats }: { products: Product[]; loading: boolean; error: Error | null; saveProduct: (variables: { id?: string; data: ProductForm }) => Promise<Product>; deleteProduct: (id: string) => void; pending: boolean; onOpenStats: (productId: string) => void }) {
   const [form, setForm] = useState<ProductDraft | null>(null);
   const [editingId, setEditingId] = useState<string>();
   const [formError, setFormError] = useState("");
@@ -873,7 +931,23 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
   }));
   return <div className="bd-content">
     <div className="bd-page-intro"><div><h2>Product catalog</h2><p>Catalog data and available stock are managed live. Product and bundle prices are stored in INR (₹).</p></div><button className="bd-button primary" onClick={() => startEdit()}><Plus size={16} /> Add product</button></div>
-    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => <article className="bd-product-row" key={product.id}><img src={product.images[0]} alt="" /><div className="bd-product-info"><strong>{product.name}</strong><small>{product.category} · {product.id}</small><span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span></div><div><small>Price</small><strong>{currency(product.price)}</strong></div><div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div><button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button><button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button></article>)}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
+    {loading ? <ListSkeleton rows={4} /> : error ? <div className="bd-state error">{error.message}</div> : <div className="bd-product-list">{products.map((product) => (
+      <div className="bd-product-item" key={product.id}>
+        <article className="bd-product-row">
+          <img src={product.images[0]} alt="" />
+          <div className="bd-product-info">
+            <strong>{product.name}</strong>
+            <small>{product.category} · {product.id}</small>
+            <span className="bd-prod-flags">{product.codEnabled && <span className="bd-chip ok">COD</span>}{product.upiEnabled && <span className="bd-chip ok">UPI</span>}{product.bogoEnabled && <span className="bd-chip ok">Buy 1 Get 1</span>}{product.bundles?.length > 0 && <span className="bd-chip ok">{product.bundles.length} bundle{product.bundles.length > 1 ? "s" : ""}</span>}{product.colors?.length > 0 && <span className="bd-chip ok">{product.colors.length} color{product.colors.length > 1 ? "s" : ""}</span>}{product.sizes?.length > 0 && <span className="bd-chip ok">{product.sizes.length} size{product.sizes.length > 1 ? "s" : ""}</span>}{!product.reviewsEnabled && <span className="bd-chip bad">Reviews off</span>}</span>
+          </div>
+          <div><small>Price</small><strong>{currency(product.price)}</strong></div>
+          <div><small>Available</small><strong className={product.stock < 10 ? "warning" : ""}>{product.stock}</strong></div>
+          <button className="bd-button secondary compact" onClick={() => startEdit(product)}>Edit</button>
+          <button className="bd-icon-button subtle-danger" aria-label={`Delete ${product.name}`} onClick={() => window.confirm(`Remove ${product.name} from the catalog? Existing orders stay in the database.`) && deleteProduct(product.id)} disabled={pending}><Trash2 size={15} /></button>
+        </article>
+        <ProductStorefrontStrip product={product} onOpenStats={onOpenStats} />
+      </div>
+    ))}{!products.length && <EmptyState label="No products in the catalog" />}</div>}
     {form && <div className="bd-modal-backdrop" onMouseDown={(event) => event.target === event.currentTarget && setForm(null)}><section className="bd-product-modal"><header><div><span className="bd-overline">CATALOG</span><h2>{editingId ? "Edit product" : "Add product"}</h2></div><button className="bd-icon-button" onClick={() => setForm(null)} aria-label="Close"><X size={17} /></button></header><form onSubmit={submit}>
       <section className="bd-switches" aria-label="Product type">
         <strong>Product type</strong>
@@ -955,6 +1029,134 @@ function ProductsView({ products, loading, error, saveProduct, deleteProduct, pe
       <label>Highlights <small>One per line</small><textarea value={form.highlights.join("\n")} onChange={(event) => setTextList("highlights", event.target.value)} /></label>
       {formError && <p className="bd-error">{formError}</p>}<footer><button type="button" className="bd-button secondary" onClick={() => setForm(null)}>Cancel</button><button className="bd-button primary" disabled={pending}>Save product <Check size={15} /></button></footer>
     </form></section></div>}
+  </div>;
+}
+
+function ProductStatsView({ products, productId, onSelectProduct, data, loading, error, onRetry, fromDate, toDate }: {
+  products: Product[];
+  productId: string;
+  onSelectProduct: (productId: string) => void;
+  data?: ProductAnalytics;
+  loading: boolean;
+  error: Error | null;
+  onRetry: () => void;
+  fromDate: string;
+  toDate: string;
+}) {
+  const [copyState, setCopyState] = useState<"idle" | "done" | "failed">("idle");
+  const product = products.find((item) => item.id === productId) ?? products[0];
+  const href = product ? `${window.location.origin}/?product=${encodeURIComponent(product.id)}` : "";
+  useEffect(() => setCopyState("idle"), [productId]);
+  const copy = async () => {
+    if (!href) return;
+    try { await navigator.clipboard.writeText(href); setCopyState("done"); } catch { setCopyState("failed"); }
+    window.setTimeout(() => setCopyState("idle"), 1800);
+  };
+  const picker = (
+    <label className="bd-product-picker">
+      <Package size={15} />
+      <select value={product?.id ?? ""} onChange={(event) => onSelectProduct(event.target.value)} aria-label="Choose a product" disabled={!products.length}>
+        {products.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+      </select>
+      <ChevronDown size={14} />
+    </label>
+  );
+  const intro = (text: string) => (
+    <div className="bd-page-intro bd-product-stats-intro">
+      <div><h2>Per-product performance</h2><p>{text}</p></div>
+      {products.length > 0 && picker}
+    </div>
+  );
+
+  if (loading) return <DashboardSkeleton />;
+  if (!products.length) return <div className="bd-content">{intro("Add a product to the catalog and its orders, revenue and traffic will appear here.")}<EmptyState label="No products in the catalog yet" /></div>;
+  if (error || !data || !product) return <div className="bd-content">{intro("Orders, revenue and traffic for one product at a time.")}<div className="bd-error-state"><div><span className="bd-overline">PRODUCT DATA UNAVAILABLE</span><strong>Product statistics could not load.</strong><small>{error?.message ?? "The product analytics endpoint returned no data."}</small></div><button className="bd-button secondary" onClick={onRetry}><RefreshCw size={14} /> Retry</button></div></div>;
+
+  const k = data.kpis;
+  const hasOrders = data.series.some((point) => point.revenue > 0 || point.orders > 0);
+  const hasTraffic = data.series.some((point) => point.visits > 0 || point.clicks > 0);
+  const info = data.product;
+  const maxReview = Math.max(1, ...Object.values(data.reviews.breakdown));
+  return <div className="bd-content">
+    {intro("Orders, revenue and traffic for one product at a time. Product-level visits and clicks start from the day tracking went live.")}
+    <section className="bd-panel bd-product-summary">
+      <div className="bd-product-summary-main">
+        {info.image ? <img src={info.image} alt="" /> : <span className="bd-product-summary-ph"><Package size={22} /></span>}
+        <div>
+          <span className="bd-overline">{info.category} / {info.id}</span>
+          <h2>{info.name}</h2>
+          <p>{info.productType === "digital" ? "Digital product" : `${info.stock} unit${info.stock === 1 ? "" : "s"} in stock`} / {currency(info.price)} / {fromDate} to {toDate}</p>
+        </div>
+      </div>
+      <div className="bd-product-summary-actions">
+        <a className="bd-button secondary compact" href={href} target="_blank" rel="noreferrer"><Eye size={14} /> Open product page</a>
+        <button type="button" className="bd-button secondary compact" onClick={() => void copy()}>{copyState === "done" ? <Check size={14} /> : <Copy size={14} />} {copyState === "done" ? "Copied" : copyState === "failed" ? "Copy failed" : "Copy link"}</button>
+      </div>
+      <div className="bd-product-link-line"><span>{href}</span></div>
+    </section>
+    <div className="bd-metrics">
+      <Metric label="Order value" value={k.revenue} delta={change(k.revenue, data.previous.revenue)} icon={CircleDollarSign} format="money" />
+      <Metric label="Orders" value={k.orders} delta={change(k.orders, data.previous.orders)} icon={ShoppingBag} />
+      <Metric label="Units sold" value={k.units} delta={change(k.units, data.previous.units)} icon={Package} />
+      <Metric label="Visits" value={k.visits} delta={change(k.visits, data.previous.visits)} icon={Eye} />
+      <Metric label="Product clicks" value={k.clicks} delta={change(k.clicks, data.previous.clicks)} icon={Activity} />
+      <Metric label="Conversion" value={k.conversion} delta={change(k.conversion, data.previous.conversion)} icon={BarChart3} format="percent" />
+    </div>
+    <p className="bd-data-note">Order value counts non-cancelled orders for this product only. Visits and clicks were not tracked per product before this feature, so earlier traffic is not backfilled.</p>
+    <div className="bd-charts-row">
+      <Panel title="Order value and orders" eyebrow="DAILY TREND" className="bd-chart-panel">
+        {!hasOrders ? <EmptyState label="No orders for this product in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><AreaChart data={data.series} margin={{ top: 12, right: 8, left: 2, bottom: 0 }}><defs><linearGradient id="bd-product-revenue" x1="0" y1="0" x2="0" y2="1"><stop offset="0%" stopColor="#4F6BED" stopOpacity={0.24} /><stop offset="95%" stopColor="#4F6BED" stopOpacity={0} /></linearGradient></defs><CartesianGrid vertical={false} stroke="#E7ECF6" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis yAxisId="revenue" tickLine={false} axisLine={false} width={58} tickFormatter={(value: number) => `₹${value >= 1000 ? `${(value / 1000).toFixed(0)}k` : value}`} /><YAxis yAxisId="orders" orientation="right" tickLine={false} axisLine={false} width={30} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [name === "Order value" ? currency(value) : value, name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Area yAxisId="revenue" type="monotone" dataKey="revenue" name="Order value" stroke="#4F6BED" fill="url(#bd-product-revenue)" strokeWidth={2.5} /><Area yAxisId="orders" type="monotone" dataKey="orders" name="Orders" stroke="#8B5CF6" fill="transparent" strokeWidth={2} /></AreaChart></ResponsiveContainer></div>}
+      </Panel>
+      <Panel title="Visits and product clicks" eyebrow="TRAFFIC TREND" className="bd-chart-panel">
+        {!hasTraffic ? <EmptyState label="No product traffic recorded in this period" /> : <div className="bd-chart"><ResponsiveContainer width="100%" height="100%"><LineChart data={data.series} margin={{ top: 12, right: 12, left: 0, bottom: 0 }}><CartesianGrid vertical={false} stroke="#E7ECF6" /><XAxis dataKey="label" tickLine={false} axisLine={false} minTickGap={24} /><YAxis tickLine={false} axisLine={false} allowDecimals={false} /><Tooltip formatter={(value: number, name: string) => [value.toLocaleString("en-US"), name]} labelFormatter={(label) => `Date: ${label}`} /><Legend /><Line type="monotone" dataKey="visits" name="Visits" stroke="#0EA5C6" strokeWidth={2.5} dot={false} /><Line type="monotone" dataKey="clicks" name="Product clicks" stroke="#8B5CF6" strokeWidth={2} dot={false} /></LineChart></ResponsiveContainer></div>}
+      </Panel>
+    </div>
+    <div className="bd-insights-grid">
+      <Panel title="Order status" eyebrow="FULFILMENT">
+        <div className="bd-stat-lines">{data.byStatus.map((item) => <div key={item.name}><span>{item.name}</span><strong>{item.count}</strong></div>)}</div>
+      </Panel>
+      <Panel title="Payment mix" eyebrow="COD VS UPI">
+        <div className="bd-stat-lines">{data.byPayment.map((item) => <div key={item.name}><span>{item.name} orders</span><strong>{item.count}</strong><span>{currency(item.revenue)}</span></div>)}</div>
+      </Panel>
+      <Panel title="Product health" eyebrow="STOCK & CONVERSION">
+        <div className="bd-stat-lines">
+          <div><span>Stock</span><strong>{info.productType === "digital" ? "Digital" : info.stock.toLocaleString("en-IN")}</strong></div>
+          <div><span>Sold in range</span><strong>{data.inventory.soldInRange.toLocaleString("en-IN")}</strong></div>
+          <div><span>Average per day</span><strong>{data.inventory.perDay.toLocaleString("en-IN")}</strong></div>
+          <div><span>Stock cover</span><strong>{info.productType === "digital" ? "Unlimited" : data.inventory.daysLeft === null ? "No sales pace" : `${data.inventory.daysLeft} days`}</strong></div>
+          <div><span>Average order value</span><strong>{currency(k.aov)}</strong></div>
+          <div><span>Visit to click</span><strong>{k.clickRate.toFixed(1)}%</strong></div>
+          <div><span>Cancelled orders</span><strong>{k.cancelRate.toFixed(1)}%</strong></div>
+          <div><span>Buyers</span><strong>{k.customers.toLocaleString("en-IN")}</strong></div>
+        </div>
+      </Panel>
+    </div>
+    <div className="bd-insights-grid lower">
+      <Panel title="All-time totals" eyebrow="SINCE FIRST ORDER">
+        <div className="bd-stat-lines">
+          <div><span>Revenue</span><strong>{currency(data.allTime.revenue)}</strong></div>
+          <div><span>Orders</span><strong>{data.allTime.orders.toLocaleString("en-IN")}</strong></div>
+          <div><span>Units sold</span><strong>{data.allTime.units.toLocaleString("en-IN")}</strong></div>
+          <div><span>Tracked visits</span><strong>{data.allTime.visits.toLocaleString("en-IN")}</strong></div>
+          <div><span>Tracked clicks</span><strong>{data.allTime.clicks.toLocaleString("en-IN")}</strong></div>
+          <div><span>First order</span><strong>{data.allTime.firstOrderAt ? dateOnly(data.allTime.firstOrderAt) : "None yet"}</strong></div>
+        </div>
+      </Panel>
+      <Panel title="Reviews" eyebrow="CUSTOMER FEEDBACK">
+        <div className="bd-stat-lines">
+          <div><span>Average rating</span><strong>{data.reviews.published ? `${data.reviews.average.toFixed(1)} / 5` : "No reviews"}</strong></div>
+          <div><span>Published</span><strong>{data.reviews.published.toLocaleString("en-IN")}</strong></div>
+          <div><span>Hidden</span><strong>{data.reviews.hidden.toLocaleString("en-IN")}</strong></div>
+          <div><span>Total submitted</span><strong>{data.reviews.total.toLocaleString("en-IN")}</strong></div>
+        </div>
+        <div className="bd-review-bars">
+          {["5", "4", "3", "2", "1"].map((star) => <div key={star}><span>{star} star</span><i><b style={{ width: `${Math.round(((data.reviews.breakdown[star] ?? 0) / maxReview) * 100)}%` }} /></i><strong>{data.reviews.breakdown[star] ?? 0}</strong></div>)}
+        </div>
+      </Panel>
+    </div>
+    <Panel title="Recent orders for this product" eyebrow="LATEST ORDERS">
+      <OrderTable rows={data.recentOrders} compact />
+    </Panel>
   </div>;
 }
 

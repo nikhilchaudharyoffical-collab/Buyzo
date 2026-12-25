@@ -5,6 +5,7 @@ import { and, desc, eq, gt, gte, lte, sql } from "drizzle-orm";
 import {
   analyticsTable,
   analyticsDailyTable,
+  productAnalyticsDailyTable,
   db,
   ordersTable,
   productsTable,
@@ -277,6 +278,7 @@ export const initializeStore = async (): Promise<void> => {
     await db.execute(sql`ALTER TABLE orders ADD COLUMN IF NOT EXISTS meta_tracking jsonb`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS store_settings (key text PRIMARY KEY, value text NOT NULL)`);
     await db.execute(sql`CREATE TABLE IF NOT EXISTS admin_audit (id text PRIMARY KEY, action text NOT NULL, detail text NOT NULL, created_at timestamptz NOT NULL)`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS product_analytics_daily (product_id text NOT NULL, day text NOT NULL, visits integer NOT NULL DEFAULT 0, clicks integer NOT NULL DEFAULT 0, PRIMARY KEY (product_id, day))`);
     await db.execute(sql`CREATE INDEX IF NOT EXISTS orders_device_hash_idx ON orders (device_hash)`);
   } catch (error) {
     console.warn("Could not prepare database columns", error);
@@ -784,15 +786,28 @@ router.post("/analytics/events", rateLimit("events", 120, 60_000), async (req, r
   }
   if (parsed.data.type === "visit" || parsed.data.type === "click") {
     const isVisit = parsed.data.type === "visit";
+    const day = istDay(new Date());
     await db
       .insert(analyticsDailyTable)
-      .values({ day: istDay(new Date()), visits: isVisit ? 1 : 0, clicks: isVisit ? 0 : 1 })
+      .values({ day, visits: isVisit ? 1 : 0, clicks: isVisit ? 0 : 1 })
       .onConflictDoUpdate({
         target: analyticsDailyTable.day,
         set: isVisit
           ? { visits: sql`${analyticsDailyTable.visits} + 1` }
           : { clicks: sql`${analyticsDailyTable.clicks} + 1` },
       });
+    const productId = typeof parsed.data.productId === "string" ? parsed.data.productId.trim().slice(0, 200) : "";
+    if (productId) {
+      await db
+        .insert(productAnalyticsDailyTable)
+        .values({ productId, day, visits: isVisit ? 1 : 0, clicks: isVisit ? 0 : 1 })
+        .onConflictDoUpdate({
+          target: [productAnalyticsDailyTable.productId, productAnalyticsDailyTable.day],
+          set: isVisit
+            ? { visits: sql`${productAnalyticsDailyTable.visits} + 1` }
+            : { clicks: sql`${productAnalyticsDailyTable.clicks} + 1` },
+        });
+    }
   }
   res.status(204).send();
 });

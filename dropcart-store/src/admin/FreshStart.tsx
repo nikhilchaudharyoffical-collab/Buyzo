@@ -44,12 +44,12 @@ export function FreshStart({ request, onDone }: { request: <T>(path: string, ini
     setBusy(true);
     setMessage(null);
     try {
-      const result = await request<{ erased: { orders: number; paymentEvents: number; reviews: number; analyticsDays: number; products: number } }>("/api/admin/reset/run", {
+      const result = await request<{ erased: { orders: number; paymentEvents: number; reviews: number; analyticsDays: number; productAnalyticsDays?: number; products: number } }>("/api/admin/reset/run", {
         method: "POST",
         body: JSON.stringify({ ticket: preview.ticket, scope, phrase, password, backupDone, acknowledgeLive: ackLive, acknowledgeProducts: ackProducts }),
       });
       const e = result.erased;
-      setMessage({ ok: true, text: `Done. Erased ${e.orders} orders, ${e.paymentEvents} payment records, ${e.reviews} reviews, ${e.analyticsDays} analytics days${e.products ? `, ${e.products} products` : ""}. The store starts fresh.` });
+      setMessage({ ok: true, text: `Done. Erased ${e.orders} orders, ${e.paymentEvents} payment records, ${e.reviews} reviews, ${e.analyticsDays} analytics days${e.productAnalyticsDays ? ` (${e.productAnalyticsDays} product days)` : ""}${e.products ? `, ${e.products} products` : ""}. The store starts fresh.` });
       setPreview(null);
       onDone();
     } catch (error) {

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type CSSProperties, type FormEvent, type ReactNode, type TouchEvent } from "react";
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
-import { Route, Switch, useLocation, Router as WouterRouter, Link } from "wouter";
+import { Route, Switch, useLocation, useSearch, Router as WouterRouter, Link } from "wouter";
 import {
   ArrowRight,
   BarChart3,
@@ -90,12 +90,13 @@ const toMetaDescription = (text: string, max = 160) => {
   return `${candidate.replace(/[\s,;:–—-]+$/, "")}…`;
 };
 
-// Absolute canonical URL for a storefront path (no query string, trailing slash only on home).
-const storefrontUrl = (pathname: string) => {
+// Absolute canonical URL for a storefront path (trailing slash only on home, optional query string).
+const storefrontUrl = (pathname: string, search = "") => {
   const origin = window.location.origin;
   const base = import.meta.env.BASE_URL.replace(/\/$/, "");
   const cleanPath = pathname.replace(/\/+$/, "");
-  return `${origin}${base}${cleanPath || "/"}`;
+  const query = search ? (search.startsWith("?") ? search : `?${search}`) : "";
+  return `${origin}${base}${cleanPath || "/"}${query}`;
 };
 const formatDate = (date: string | Date) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short" }).format(new Date(date));
@@ -687,11 +688,12 @@ function PurchaseModal({
 
 function ProductPage() {
   const { data: products, isLoading, isError } = useListProducts();
+  const search = useSearch();
+  const requestedProductId = new URLSearchParams(search).get("product")?.trim() || null;
   // Coming back from the UPI app can reload the page: reopen checkout if a payment is still in progress.
   const [isCheckoutOpen, setCheckoutOpen] = useState(() => !!loadPendingUpi());
   const trackEvent = useTrackAnalyticsEvent();
   const reviewData = useReviews();
-  const [activeProductId, setActiveProductId] = useState<string | null>(null);
   const buyButtonRef = useRef<HTMLDivElement>(null);
   const [showSticky, setShowSticky] = useState(false);
   const [showPreview, setShowPreview] = useState(false);
@@ -699,7 +701,9 @@ function ProductPage() {
   const [selectedSize, setSelectedSize] = useState("");
   const [selectedQuantity, setSelectedQuantity] = useState(1);
   const [variantError, setVariantError] = useState("");
-  const product = products?.find((item) => item.id === activeProductId) ?? products?.[0];
+  const product = requestedProductId
+    ? products?.find((item) => item.id === requestedProductId)
+    : products?.[0];
   const displayCurrency = useCurrencyDisplay();
   const displayMoney = (value: number) => formatDisplayCurrency(value, displayCurrency.currency, displayCurrency.rate);
 
@@ -708,6 +712,18 @@ function ProductPage() {
     setSelectedSize(product?.sizes?.[0] ?? "");
     setSelectedQuantity(1);
     setVariantError("");
+    setShowPreview(false);
+  }, [product?.id]);
+
+  // When the visitor switches products, start the new product page from the top.
+  const firstProductRender = useRef(true);
+  useEffect(() => {
+    if (!product?.id) return;
+    if (firstProductRender.current) {
+      firstProductRender.current = false;
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }, [product?.id]);
 
   useEffect(() => {
@@ -718,13 +734,14 @@ function ProductPage() {
     return () => observer.disconnect();
   }, [product?.id]);
 
-  // Count one visit per page load. (It used to re-run when the product loaded, so every visit counted twice.)
-  const visitSent = useRef(false);
+  // Count one visit per viewed product. The store-wide visit total still goes up once per page view.
+  const visitSentFor = useRef<string | null>(null);
   useEffect(() => {
-    if (visitSent.current) return;
-    visitSent.current = true;
-    trackEvent.mutate({ data: { type: "visit", productId: null } });
-  }, []);
+    if (!product) return;
+    if (visitSentFor.current === product.id) return;
+    visitSentFor.current = product.id;
+    trackEvent.mutate({ data: { type: "visit", productId: product.id } });
+  }, [product?.id]);
 
   // Meta Pixel: product view + product-specific title / description / Open Graph tags.
   useEffect(() => {
@@ -742,7 +759,7 @@ function ProductPage() {
       value: product.price,
       currency: "INR",
     });
-    const canonicalUrl = storefrontUrl(window.location.pathname);
+    const canonicalUrl = storefrontUrl("/", `?product=${encodeURIComponent(product.id)}`);
     const inStock = product.productType === "digital" || product.stock > 0;
     setPageMeta({
       title: `${product.name} | BuyDo`,
@@ -772,7 +789,20 @@ function ProductPage() {
   }, [product?.id]);
 
   if (isLoading) return <div className="sf-state" role="status"><div className="sf-spinner" /><span>Loading the store</span></div>;
-  if (isError || !product) return <div className="sf-state"><Package size={30} /><h2>This product isn't available right now</h2><p>We're updating the store. Please check back in a few minutes.</p></div>;
+  if (isError || !product) {
+    const missingProductLink = !isError && !!requestedProductId;
+    return (
+      <div className="storefront sf">
+        <AppHeader minimal />
+        <div className="sf-state" role={isError ? "alert" : undefined}>
+          <Package size={30} />
+          <h2>{missingProductLink ? "This product isn't available" : "This product isn't available right now"}</h2>
+          <p>{missingProductLink ? "The link may be old, or the product was removed from the store." : "We're updating the store. Please check back in a few minutes."}</p>
+          {missingProductLink && (products?.length ?? 0) > 0 && <Link href="/" className="sf-state-link">Browse the store</Link>}
+        </div>
+      </div>
+    );
+  }
 
   const discountPercent = Math.round((1 - product.price / product.compareAtPrice) * 100);
   // With Buy 1 Get 1 every order needs two units, so a single unit left can't be sold.
@@ -927,6 +957,39 @@ function ProductPage() {
             </div>
           </div>
         </section>
+
+        {products && products.length > 1 && (
+          <section className="sf-section sf-more" id="more-products">
+            <div className="sf-more-head">
+              <div>
+                <span className="sf-kicker">KEEP EXPLORING</span>
+                <h2>More products</h2>
+              </div>
+              <span className="sf-more-count">{products.length} products in the store</span>
+            </div>
+            <div className="sf-more-cards">
+              {products.filter((item) => item.id !== product.id).map((item) => {
+                const itemDiscount = item.compareAtPrice > item.price ? Math.round((1 - item.price / item.compareAtPrice) * 100) : 0;
+                return (
+                  <Link key={item.id} href={`/?product=${encodeURIComponent(item.id)}`} className="sf-more-card">
+                    <span className="sf-more-media">
+                      <img src={item.images[0]} alt={item.name} loading="lazy" />
+                      {itemDiscount > 0 && <span className="sf-more-off">{itemDiscount}% off</span>}
+                    </span>
+                    <span className="sf-more-info">
+                      <small>{item.category}</small>
+                      <strong>{item.name}</strong>
+                      <span className="sf-more-price">
+                        <b>{displayMoney(item.price)}</b>
+                        {item.compareAtPrice > item.price && <s>{displayMoney(item.compareAtPrice)}</s>}
+                      </span>
+                    </span>
+                  </Link>
+                );
+              })}
+            </div>
+          </section>
+        )}
       </main>
 
       <StoreFooter />

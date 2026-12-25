@@ -1481,6 +1481,126 @@
 @keyframes bd-shimmer { 100% { transform: translateX(100%); } }
 @keyframes bd-receipt-in { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
 
+/* ---------- product storefront strip + per-product statistics ---------- */
+.bd-product-item {
+  overflow: hidden;
+  border: 1px solid var(--bd-line);
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: var(--bd-shadow);
+}
+.bd-product-item .bd-product-row {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.bd-product-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  padding: 7px 14px;
+  border-top: 1px solid var(--bd-line);
+  background: var(--bd-soft);
+}
+.bd-product-link {
+  flex: 1 1 240px;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bd-primary-deep);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.bd-product-link svg { flex: none; }
+.bd-product-link span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-product-link:hover span { text-decoration: underline; }
+.bd-strip-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 27px;
+  padding: 0 10px;
+  border: 1px solid var(--bd-line-strong);
+  border-radius: 99px;
+  background: #fff;
+  color: var(--bd-ink);
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .14s ease, border-color .14s ease, color .14s ease;
+}
+.bd-strip-button:hover { background: var(--bd-primary-soft); border-color: #C9D4F5; color: var(--bd-primary-deep); }
+.bd-strip-button:disabled { opacity: .5; cursor: not-allowed; }
+
+.bd-product-stats-intro { align-items: center; }
+.bd-product-picker {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--bd-line-strong);
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 6px 14px -12px rgba(28, 41, 90, .4);
+  color: var(--bd-primary);
+}
+.bd-product-picker select {
+  max-width: 240px;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--bd-ink);
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.bd-product-picker > svg:last-child { color: var(--bd-faint); }
+.bd-product-summary { gap: 12px; }
+.bd-product-summary-main { display: flex; align-items: center; gap: 14px; min-width: 0; }
+.bd-product-summary-main > img, .bd-product-summary-ph {
+  width: 58px;
+  height: 58px;
+  flex: none;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--bd-soft-2);
+}
+.bd-product-summary-ph { display: grid; place-items: center; color: var(--bd-primary); }
+.bd-product-summary-main > div { min-width: 0; display: grid; gap: 2px; }
+.bd-product-summary-main h2 { font-size: 20px; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.bd-product-summary-main p { color: var(--bd-muted); font-size: 12px; }
+.bd-product-summary-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.bd-product-summary-actions .bd-button { text-decoration: none; }
+.bd-product-link-line {
+  min-width: 0;
+  padding: 8px 11px;
+  border: 1px solid var(--bd-line);
+  border-radius: 10px;
+  background: var(--bd-soft);
+  color: var(--bd-muted);
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+.bd-product-link-line span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bd-review-bars { display: grid; gap: 6px; }
+.bd-review-bars > div { display: grid; grid-template-columns: 48px minmax(0, 1fr) 28px; align-items: center; gap: 8px; font-size: 11px; color: var(--bd-muted); }
+.bd-review-bars i { display: block; height: 7px; overflow: hidden; border-radius: 99px; background: var(--bd-soft-2); }
+.bd-review-bars b { display: block; height: 100%; border-radius: 99px; background: var(--bd-grad-2); }
+.bd-review-bars strong { color: var(--bd-ink); font-weight: 700; text-align: right; }
+@media (max-width: 760px) {
+  .bd-product-picker { width: 100%; }
+  .bd-product-picker select { flex: 1; max-width: none; }
+}
+
 /* ---------- responsive ---------- */
 @media (max-width: 1180px) {
   .bd-metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); }

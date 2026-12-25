@@ -3,6 +3,7 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
   real,
   text,
   timestamp,
@@ -131,6 +132,18 @@ export const analyticsDailyTable = pgTable("analytics_daily", {
   visits: integer("visits").notNull().default(0),
   clicks: integer("clicks").notNull().default(0),
 });
+
+// Per-product daily visits and product clicks (same events as analytics_daily, split by product).
+export const productAnalyticsDailyTable = pgTable(
+  "product_analytics_daily",
+  {
+    productId: text("product_id").notNull(),
+    day: text("day").notNull(),
+    visits: integer("visits").notNull().default(0),
+    clicks: integer("clicks").notNull().default(0),
+  },
+  (table) => [primaryKey({ columns: [table.productId, table.day] })],
+);
 
 // Last time the payment listener app (on the Paytm phone) told the server it is alive.
 export const listenerHeartbeatsTable = pgTable("listener_heartbeats", {
