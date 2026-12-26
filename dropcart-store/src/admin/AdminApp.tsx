@@ -19,6 +19,7 @@ import {
   Download,
   Eye,
   ImagePlus,
+  KeyRound,
   LogOut,
   Mail,
   Package,
@@ -51,6 +52,7 @@ import {
   XAxis,
   YAxis,
 } from "recharts";
+import { toDataURL as qrToDataURL } from "qrcode";
 import type { Order, OrderStatus, Product, ProductInput } from "@workspace/api-client-react";
 import { OrderReceipt } from "./OrderReceipt";
 import { ReturnsView, countReturnWork } from "./ReturnsView";
@@ -290,19 +292,106 @@ function UserMenu({ onSignOut }: { onSignOut: () => void }) {
   );
 }
 
+type LoginResponse = { authenticated?: boolean; twoFactorRequired?: boolean; twoFactorSetupRequired?: boolean };
+type SetupStartResponse = { secret: string; otpauthUrl: string; account: string };
+type SignInStep = "password" | "verify" | "setup" | "backup";
+
+function QrCodeImage({ value }: { value: string }) {
+  const [dataUrl, setDataUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    setDataUrl("");
+    setFailed(false);
+    qrToDataURL(value, {
+      errorCorrectionLevel: "M",
+      margin: 1,
+      width: 180,
+      color: { dark: "#12172B", light: "#FFFFFF" },
+    })
+      .then((url) => {
+        if (active) setDataUrl(url);
+      })
+      .catch(() => {
+        if (active) setFailed(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [value]);
+
+  if (failed) return <div className="bd-qr-card bd-qr-fallback" role="alert">QR unavailable. Add the setup key manually in Google Authenticator.</div>;
+  if (!dataUrl) return <div className="bd-qr-card bd-qr-loading" role="status">Generating QR code...</div>;
+  return <div className="bd-qr-card"><img src={dataUrl} alt="Google Authenticator setup QR code" /></div>;
+}
+
 function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
+  const [step, setStep] = useState<SignInStep>("password");
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [backupMode, setBackupMode] = useState(false);
+  const [setup, setSetup] = useState<SetupStartResponse | null>(null);
+  const [setupLoading, setSetupLoading] = useState(false);
+  const [backupCodes, setBackupCodes] = useState<string[]>([]);
+  const [copied, setCopied] = useState<"" | "codes" | "secret" | "failed">("");
   const [error, setError] = useState("");
   const [pending, setPending] = useState(false);
 
-  const submit = async (event: FormEvent) => {
+  const startSetup = async () => {
+    setSetupLoading(true);
+    setError("");
+    try {
+      const result = await request<SetupStartResponse>("/api/admin/2fa/setup/start", { method: "POST" });
+      setSetup(result);
+      setCode("");
+      setStep("setup");
+    } catch (setupError) {
+      setError(setupError instanceof Error ? setupError.message : "Unable to start authenticator setup");
+    } finally {
+      setSetupLoading(false);
+    }
+  };
+
+  const restart = async () => {
+    await fetch("/api/admin/logout", { method: "POST", credentials: "same-origin" }).catch(() => undefined);
+    setStep("password");
+    setCode("");
+    setPassword("");
+    setBackupMode(false);
+    setSetup(null);
+    setBackupCodes([]);
+    setError("");
+    setCopied("");
+  };
+
+  const submitPassword = async (event: FormEvent) => {
     event.preventDefault();
     setPending(true);
     setError("");
     try {
-      await request("/api/admin/login", { method: "POST", body: JSON.stringify({ username, password }) });
-      onSignedIn();
+      const result = await request<LoginResponse>("/api/admin/login", {
+        method: "POST",
+        body: JSON.stringify({ username, password }),
+      });
+      if (result.authenticated) {
+        onSignedIn();
+        return;
+      }
+      setPassword("");
+      if (result.twoFactorRequired) {
+        setCode("");
+        setBackupMode(false);
+        setSetup(null);
+        setStep("verify");
+        return;
+      }
+      if (result.twoFactorSetupRequired) {
+        await startSetup();
+        return;
+      }
+      throw new Error("Unexpected response from the server");
     } catch (loginError) {
       setError(loginError instanceof Error ? loginError.message : "Unable to sign in");
     } finally {
@@ -310,21 +399,200 @@ function SignIn({ onSignedIn }: { onSignedIn: () => void }) {
     }
   };
 
+  const submitVerify = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      await request<{ authenticated: boolean }>("/api/admin/2fa/verify", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
+      setPending(false);
+      onSignedIn();
+    } catch (verifyError) {
+      setError(verifyError instanceof Error ? verifyError.message : "Invalid authentication code");
+      setPending(false);
+    }
+  };
+
+  const submitSetup = async (event: FormEvent) => {
+    event.preventDefault();
+    setPending(true);
+    setError("");
+    try {
+      const result = await request<{ backupCodes: string[] }>("/api/admin/2fa/setup/verify", {
+        method: "POST",
+        body: JSON.stringify({ code }),
+      });
+      setBackupCodes(result.backupCodes);
+      setSetup(null);
+      setCode("");
+      setCopied("");
+      setStep("backup");
+    } catch (setupError) {
+      setError(setupError instanceof Error ? setupError.message : "Unable to verify the code");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const finishSetup = async () => {
+    setPending(true);
+    setError("");
+    try {
+      await request<{ authenticated: boolean }>("/api/admin/2fa/setup/finish", { method: "POST" });
+      onSignedIn();
+    } catch (finishError) {
+      setError(finishError instanceof Error ? finishError.message : "Unable to finish sign-in");
+    } finally {
+      setPending(false);
+    }
+  };
+
+  const copySecret = async () => {
+    if (!setup) return;
+    try {
+      await navigator.clipboard.writeText(setup.secret);
+      setCopied("secret");
+    } catch {
+      setCopied("failed");
+    }
+    window.setTimeout(() => setCopied(""), 1800);
+  };
+
+  const copyBackupCodes = async () => {
+    try {
+      await navigator.clipboard.writeText(backupCodes.join("\n"));
+      setCopied("codes");
+    } catch {
+      setCopied("failed");
+    }
+    window.setTimeout(() => setCopied(""), 1800);
+  };
+
+  const copy = step === "password"
+    ? { overline: "Store operations", title: "Admin sign in", text: "Manage orders, customers, inventory, and store performance." }
+    : step === "verify"
+      ? {
+        overline: "Two-step verification",
+        title: "Authenticator code",
+        text: backupMode
+          ? "Enter one of your saved backup codes to finish signing in."
+          : "Open Google Authenticator and enter the current 6-digit code for BuyDo.",
+      }
+      : step === "setup"
+        ? { overline: "Secure your admin account", title: "Set up Google Authenticator", text: "Scan the QR code with Google Authenticator, then enter the 6-digit code shown in the app." }
+        : { overline: "Two-factor enabled", title: "Save your backup codes", text: "Use these one-time codes if you lose access to Google Authenticator. They are shown only once." };
+
   return (
     <main className="bd-admin-auth">
       <section className="bd-auth-form">
         <a className="bd-admin-brand" href="/">BuyDo<span>.</span></a>
-        <span className="bd-overline">Store operations</span>
-        <h1>Admin sign in</h1>
-        <p>Manage orders, customers, inventory, and store performance.</p>
-        <form onSubmit={submit}>
-          <label>Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
-          <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
-          {error && <p className="bd-error">{error}</p>}
-          <button className="bd-button primary" disabled={pending}>{pending ? "Signing in..." : "Sign in"}<ArrowRight size={16} /></button>
-        </form>
+        <span className="bd-overline">{copy.overline}</span>
+        <h1>{copy.title}</h1>
+        <p>{copy.text}</p>
+        {step === "password" && (
+          <form onSubmit={submitPassword}>
+            <label>Username<input required autoComplete="username" value={username} onChange={(event) => setUsername(event.target.value)} /></label>
+            <label>Password<input required type="password" autoComplete="current-password" value={password} onChange={(event) => setPassword(event.target.value)} /></label>
+            {error && <p className="bd-error">{error}</p>}
+            <button className="bd-button primary" disabled={pending || setupLoading}>{pending || setupLoading ? "Signing in..." : "Sign in"}<ArrowRight size={16} /></button>
+          </form>
+        )}
+        {step === "verify" && (
+          <form onSubmit={submitVerify}>
+            <label>{backupMode ? "Backup code" : "6-digit code"}
+              <input
+                required
+                autoFocus
+                autoComplete={backupMode ? "off" : "one-time-code"}
+                inputMode={backupMode ? "text" : "numeric"}
+                maxLength={backupMode ? 12 : 6}
+                placeholder={backupMode ? "XXXX-XXXX" : "000000"}
+                className={backupMode ? "bd-otp-input bd-otp-backup" : "bd-otp-input"}
+                value={code}
+                onChange={(event) => setCode(backupMode ? event.target.value.toUpperCase() : event.target.value.replace(/\D/g, ""))}
+              />
+            </label>
+            {error && <p className="bd-error">{error}</p>}
+            <button className="bd-button primary" disabled={pending}>{pending ? "Verifying..." : "Verify and sign in"}<ArrowRight size={16} /></button>
+            <div className="bd-auth-links">
+              <button type="button" className="bd-text-button" onClick={() => { setBackupMode((value) => !value); setCode(""); setError(""); }}>
+                {backupMode ? "Use the 6-digit app code" : "Use a backup code instead"}
+              </button>
+              <button type="button" className="bd-text-button" onClick={() => void restart()} disabled={pending}>Start over</button>
+            </div>
+          </form>
+        )}
+        {step === "setup" && (
+          setupLoading || !setup ? (
+            <div className="bd-setup-loading" role="status">Generating your setup QR code...</div>
+          ) : (
+            <>
+              <div className="bd-setup-grid">
+                <QrCodeImage value={setup.otpauthUrl} />
+                <div className="bd-setup-info">
+                  <span className="bd-setup-step">1</span>
+                  <strong>Scan with Google Authenticator</strong>
+                  <p>Open the app, tap +, then choose Scan QR code.</p>
+                  <span className="bd-setup-step">2</span>
+                  <strong>Or enter this setup key</strong>
+                  <div className="bd-secret-row">
+                    <code className="bd-secret-key">{setup.secret.match(/.{1,4}/g)?.join(" ") ?? setup.secret}</code>
+                    <button type="button" className="bd-strip-button" onClick={() => void copySecret()} aria-label="Copy setup key">
+                      {copied === "secret" ? <Check size={13} /> : <Copy size={13} />}
+                      {copied === "secret" ? "Copied" : copied === "failed" ? "Copy failed" : "Copy"}
+                    </button>
+                  </div>
+                  <small className="bd-setup-note">Account: {setup.account} / time-based, 30 sec</small>
+                </div>
+              </div>
+              <form onSubmit={submitSetup}>
+                <label>Enter the 6-digit code from the app
+                  <input
+                    required
+                    autoFocus
+                    autoComplete="one-time-code"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    className="bd-otp-input"
+                    value={code}
+                    onChange={(event) => setCode(event.target.value.replace(/\D/g, ""))}
+                  />
+                </label>
+                {error && <p className="bd-error">{error}</p>}
+                <button className="bd-button primary" disabled={pending}>{pending ? "Verifying..." : "Verify and enable 2FA"}<ArrowRight size={16} /></button>
+                <div className="bd-auth-links">
+                  <button type="button" className="bd-text-button" onClick={() => void startSetup()} disabled={pending || setupLoading}>Get a new QR code</button>
+                  <button type="button" className="bd-text-button" onClick={() => void restart()} disabled={pending}>Start over</button>
+                </div>
+              </form>
+            </>
+          )
+        )}
+        {step === "backup" && (
+          <>
+            <div className="bd-backup-codes" aria-label="Backup codes">
+              {backupCodes.map((backupCode) => <code key={backupCode} className="bd-backup-code">{backupCode}</code>)}
+            </div>
+            {error && <p className="bd-error">{error}</p>}
+            <div className="bd-backup-actions">
+              <button type="button" className="bd-button secondary" onClick={() => void copyBackupCodes()}>
+                {copied === "codes" ? <Check size={15} /> : <Copy size={15} />}
+                {copied === "codes" ? "Copied all codes" : copied === "failed" ? "Copy failed" : "Copy all codes"}
+              </button>
+              <button type="button" className="bd-button primary" onClick={() => void finishSetup()} disabled={pending}>
+                {pending ? "Finishing..." : "I saved these codes - continue"}<ArrowRight size={16} />
+              </button>
+            </div>
+            <div className="bd-auth-links"><button type="button" className="bd-text-button" onClick={() => void restart()} disabled={pending}>Start over</button></div>
+            <p className="bd-backup-warning"><KeyRound size={13} /> Store these offline somewhere safe. Each code works once and will not be shown again.</p>
+          </>
+        )}
       </section>
-      <aside className="bd-auth-aside"><span>BUYDO / OPERATIONS</span><strong>Every order,<br />accounted for.</strong><small>Live store data, in one place.</small></aside>
+      <aside className="bd-auth-aside"><span>BUYDO / OPERATIONS</span><strong>Every order,<br />accounted for.</strong><small>Protected with two-step verification.</small></aside>
     </main>
   );
 }

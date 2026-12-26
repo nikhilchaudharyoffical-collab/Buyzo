@@ -30,11 +30,23 @@ import { getDisplayCurrency } from "../lib/settings";
 import { supabaseSignedDownloadUrl } from "../lib/supabase-storage";
 import { metaCapiEnabled } from "../lib/meta-capi";
 import { razorpayEnabled } from "../lib/razorpay";
+import {
+  loadTwoFactorState,
+  resetTwoFactor,
+  startTwoFactorSetup,
+  verifySecondFactor,
+  verifyTwoFactorSetup,
+  TwoFactorConfigurationError,
+} from "../lib/adminTwoFactor";
 
 const router: IRouter = Router();
 const analyticsId = "summary";
 const ADMIN_SESSION_COOKIE = "buydo_admin_session";
 const ADMIN_SESSION_TTL_SECONDS = 30 * 60;
+const ADMIN_PREAUTH_COOKIE = "buydo_admin_preauth";
+const ADMIN_PREAUTH_TTL_SECONDS = 10 * 60;
+const ADMIN_SESSION_TOKEN_VERSION = 2;
+const ADMIN_PREAUTH_TOKEN_VERSION = 1;
 
 const getSessionSecret = () => process.env.SESSION_SECRET ?? "";
 
@@ -55,38 +67,80 @@ export const safeEqual = (left: string, right: string) => {
   return leftBuffer.length === rightBuffer.length && timingSafeEqual(leftBuffer, rightBuffer);
 };
 
-const createAdminSession = () => {
-  const expiresAt = Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SECONDS;
-  const payload = `admin:${expiresAt}`;
-  const signature = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
-  return `${payload}.${signature}`;
-};
+type TwoFactorStage = "setup" | "backup" | "verify";
+type AdminRequest = Parameters<Parameters<IRouter["get"]>[1]>[0];
+type AdminResponse = Parameters<Parameters<IRouter["get"]>[1]>[1];
 
-const readCookie = (req: Parameters<Parameters<IRouter["get"]>[1]>[0], name: string) => {
+const readCookie = (req: AdminRequest, name: string) => {
   const cookies = req.headers.cookie?.split(";") ?? [];
   const entry = cookies.find((cookie) => cookie.trim().startsWith(`${name}=`));
   return entry ? decodeURIComponent(entry.trim().slice(name.length + 1)) : null;
 };
 
-const hasValidAdminSession = (req: Parameters<Parameters<IRouter["get"]>[1]>[0]) => {
-  const token = readCookie(req, ADMIN_SESSION_COOKIE);
-  if (!token || !getSessionSecret()) return false;
-
-  const [payload, signature] = token.split(".");
-  const [, expiresAt] = payload?.split(":") ?? [];
-  if (!payload || !signature || !expiresAt || Number(expiresAt) <= Math.floor(Date.now() / 1000)) {
-    return false;
-  }
-
-  const expectedSignature = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
-  return safeEqual(signature, expectedSignature);
+const signAdminPayload = (payload: string) => {
+  const signature = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  return `${payload}.${signature}`;
 };
 
-export const requireAdminAuth = (
-  req: Parameters<Parameters<IRouter["get"]>[1]>[0],
-  res: Parameters<Parameters<IRouter["get"]>[1]>[1],
-  next: Parameters<Parameters<IRouter["get"]>[1]>[2],
-) => {
+const createAdminSessionToken = () => {
+  const expiresAt = Math.floor(Date.now() / 1000) + ADMIN_SESSION_TTL_SECONDS;
+  return signAdminPayload(`admin:${ADMIN_SESSION_TOKEN_VERSION}:${expiresAt}`);
+};
+
+const createAdminPreAuthToken = (stage: TwoFactorStage) => {
+  const expiresAt = Math.floor(Date.now() / 1000) + ADMIN_PREAUTH_TTL_SECONDS;
+  return signAdminPayload(`preauth:${ADMIN_PREAUTH_TOKEN_VERSION}:${stage}:${expiresAt}`);
+};
+
+const readVerifiedPayload = (token: string | null, expectedPrefix: string): string | null => {
+  const secret = getSessionSecret();
+  if (!token || !secret) return null;
+  const segments = token.split(".");
+  if (segments.length !== 2) return null;
+  const [payload, signature] = segments;
+  if (!payload.startsWith(`${expectedPrefix}:`)) return null;
+  const expectedSignature = createHmac("sha256", secret).update(payload).digest("base64url");
+  if (!safeEqual(signature, expectedSignature)) return null;
+  const expiresRaw = payload.slice(payload.lastIndexOf(":") + 1);
+  const expiresAt = Number(expiresRaw);
+  if (!Number.isInteger(expiresAt) || expiresAt <= Math.floor(Date.now() / 1000)) return null;
+  return payload;
+};
+
+// Tokens are purpose-bound: a short-lived pre-auth ticket can never be used as a full admin session,
+// and a "setup" ticket can never be used to skip the login code check (or vice versa).
+const getAdminPreAuthStage = (req: AdminRequest): TwoFactorStage | null => {
+  const payload = readVerifiedPayload(readCookie(req, ADMIN_PREAUTH_COOKIE), `preauth:${ADMIN_PREAUTH_TOKEN_VERSION}`);
+  if (!payload) return null;
+  const parts = payload.split(":");
+  if (parts.length !== 4) return null;
+  return parts[2] === "setup" || parts[2] === "backup" || parts[2] === "verify" ? parts[2] : null;
+};
+
+const cookieSecureFlag = () => (process.env.NODE_ENV === "production" ? "; Secure" : "");
+const createCookieHeader = (name: string, value: string, maxAgeSeconds: number) =>
+  `${name}=${encodeURIComponent(value)}; HttpOnly; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax${cookieSecureFlag()}`;
+const clearCookieHeader = (name: string) =>
+  `${name}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax${cookieSecureFlag()}`;
+
+const hasValidAdminSession = (req: AdminRequest) =>
+  readVerifiedPayload(readCookie(req, ADMIN_SESSION_COOKIE), `admin:${ADMIN_SESSION_TOKEN_VERSION}`) !== null;
+
+const issueAdminSession = (res: AdminResponse) => {
+  res.setHeader("Set-Cookie", [
+    createCookieHeader(ADMIN_SESSION_COOKIE, createAdminSessionToken(), ADMIN_SESSION_TTL_SECONDS),
+    clearCookieHeader(ADMIN_PREAUTH_COOKIE),
+  ]);
+};
+
+const issueAdminPreAuth = (res: AdminResponse, stage: TwoFactorStage) => {
+  res.setHeader(
+    "Set-Cookie",
+    createCookieHeader(ADMIN_PREAUTH_COOKIE, createAdminPreAuthToken(stage), ADMIN_PREAUTH_TTL_SECONDS),
+  );
+};
+
+export const requireAdminAuth = (req: AdminRequest, res: AdminResponse, next: Parameters<Parameters<IRouter["get"]>[1]>[2]) => {
   if (!hasValidAdminSession(req)) {
     res.status(401).json({ error: "Authentication required" });
     return;
@@ -94,6 +148,18 @@ export const requireAdminAuth = (
   next();
 };
 
+const requireAdminPreAuth = (stage: TwoFactorStage) => (req: AdminRequest, res: AdminResponse, next: Parameters<Parameters<IRouter["get"]>[1]>[2]) => {
+  if (getAdminPreAuthStage(req) !== stage) {
+    res.status(401).json({ error: "Your sign-in expired. Enter your username and password again.", code: "PREAUTH_EXPIRED" });
+    return;
+  }
+  next();
+};
+
+const isTwoFactorConfigurationError = (error: unknown): boolean => error instanceof TwoFactorConfigurationError;
+
+// Step 1: verify username/password, then issue only a short-lived pre-auth ticket.
+// A full admin session is granted only after 2FA setup or verification succeeds.
 router.post("/admin/login", rateLimit("login", 8, 15 * 60_000), async (req, res) => {
   const username = typeof req.body?.username === "string" ? req.body.username.trim() : "";
   const password = typeof req.body?.password === "string" ? req.body.password : "";
@@ -110,24 +176,144 @@ router.post("/admin/login", rateLimit("login", 8, 15 * 60_000), async (req, res)
     return;
   }
 
-  const secureFlag = process.env.NODE_ENV === "production" ? "; Secure" : "";
-  res.setHeader(
-    "Set-Cookie",
-    `${ADMIN_SESSION_COOKIE}=${encodeURIComponent(createAdminSession())}; HttpOnly; Path=/; Max-Age=${ADMIN_SESSION_TTL_SECONDS}; SameSite=Lax${secureFlag}`,
-  );
-  res.json({ authenticated: true });
+  try {
+    if ((process.env.ADMIN_2FA_RESET ?? "").trim().toLowerCase() === "true") {
+      console.warn("ADMIN_2FA_RESET is enabled: clearing admin two-factor settings. Remove this variable after recovery.");
+      await resetTwoFactor();
+    }
+    const state = await loadTwoFactorState();
+    res.setHeader("Cache-Control", "no-store");
+    if (state.enabled) {
+      issueAdminPreAuth(res, "verify");
+      res.json({ authenticated: false, twoFactorRequired: true });
+    } else {
+      issueAdminPreAuth(res, "setup");
+      res.json({ authenticated: false, twoFactorSetupRequired: true });
+    }
+  } catch (error) {
+    if (isTwoFactorConfigurationError(error)) {
+      console.error("Admin two-factor configuration error:", error instanceof Error ? error.message : error);
+      res.status(503).json({
+        error: "Two-factor authentication is misconfigured. Set ADMIN_2FA_RESET=true on the server to recover, then remove it.",
+      });
+      return;
+    }
+    console.error("Admin login failed:", error);
+    res.status(500).json({ error: "Unable to sign in right now" });
+  }
 });
 
 router.get("/admin/session", (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   res.json({ authenticated: hasValidAdminSession(req) });
 });
 
 router.post("/admin/logout", (_req, res) => {
-  res.setHeader(
-    "Set-Cookie",
-    `${ADMIN_SESSION_COOKIE}=; HttpOnly; Path=/; Max-Age=0; SameSite=Lax`,
-  );
+  res.setHeader("Set-Cookie", [clearCookieHeader(ADMIN_SESSION_COOKIE), clearCookieHeader(ADMIN_PREAUTH_COOKIE)]);
   res.json({ authenticated: false });
+});
+
+// First-time enrollment: generate QR/secret (pending until the first code is verified).
+router.post("/admin/2fa/setup/start", rateLimit("2fa-setup", 10, 15 * 60_000), requireAdminPreAuth("setup"), async (_req, res) => {
+  try {
+    const state = await loadTwoFactorState();
+    if (state.enabled) {
+      res.status(409).json({ error: "Two-factor authentication is already enabled" });
+      return;
+    }
+    const account = (process.env.ADMIN_USERNAME ?? "").trim() || "admin";
+    const setup = await startTwoFactorSetup(account);
+    res.setHeader("Cache-Control", "no-store");
+    res.json({ secret: setup.secret, otpauthUrl: setup.otpauthUrl, account: setup.account });
+  } catch (error) {
+    console.error("2FA setup start failed:", error);
+    res.status(500).json({ error: "Unable to start authenticator setup. Please try again." });
+  }
+});
+
+// First-time enrollment: verify the first code, enable 2FA and return one-time backup codes.
+router.post("/admin/2fa/setup/verify", rateLimit("2fa-setup-verify", 10, 15 * 60_000), requireAdminPreAuth("setup"), async (req, res) => {
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!/^\d{6}$/.test(code.replace(/\s+/g, ""))) {
+    res.status(400).json({ error: "Enter the 6-digit code from Google Authenticator" });
+    return;
+  }
+  try {
+    const result = await verifyTwoFactorSetup(code);
+    if (!result.ok) {
+      if (result.reason === "already-enabled") {
+        res.status(409).json({ error: "Two-factor authentication is already enabled" });
+      } else if (result.reason === "expired") {
+        res.status(410).json({ error: "This setup QR code expired. Request a new QR code and try again." });
+      } else if (result.reason === "not-started") {
+        res.status(400).json({ error: "Request a setup QR code first" });
+      } else {
+        res.status(401).json({ error: "That code did not match. Check your phone's clock and try the current code." });
+      }
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    // Keep the pre-auth ticket alive (no full session yet) while the admin saves the backup codes.
+    // It is upgraded to a separate "backup" stage so a ticket issued before enrollment can never finish setup.
+    issueAdminPreAuth(res, "backup");
+    res.json({ backupCodes: result.backupCodes });
+  } catch (error) {
+    console.error("2FA setup verification failed:", error);
+    res.status(500).json({ error: "Unable to verify the code. Please try again." });
+  }
+});
+
+// Called after the admin confirms the backup codes are saved; issues the full session.
+router.post("/admin/2fa/setup/finish", rateLimit("2fa-setup-finish", 15, 15 * 60_000), requireAdminPreAuth("backup"), async (_req, res) => {
+  try {
+    const state = await loadTwoFactorState();
+    if (!state.enabled) {
+      res.status(409).json({ error: "Finish authenticator setup before continuing" });
+      return;
+    }
+    issueAdminSession(res);
+    res.json({ authenticated: true });
+  } catch (error) {
+    if (isTwoFactorConfigurationError(error)) {
+      console.error("Admin two-factor configuration error:", error instanceof Error ? error.message : error);
+      res.status(503).json({ error: "Two-factor authentication is misconfigured. Set ADMIN_2FA_RESET=true on the server to recover, then remove it." });
+      return;
+    }
+    console.error("2FA setup finish failed:", error);
+    res.status(500).json({ error: "Unable to finish sign-in. Please try again." });
+  }
+});
+
+// Step 2 of login: verify a 6-digit TOTP code or a one-time backup code.
+router.post("/admin/2fa/verify", rateLimit("2fa-verify", 10, 15 * 60_000), requireAdminPreAuth("verify"), async (req, res) => {
+  const code = typeof req.body?.code === "string" ? req.body.code.trim() : "";
+  if (!code) {
+    res.status(400).json({ error: "Enter the code from Google Authenticator or a backup code" });
+    return;
+  }
+  try {
+    const state = await loadTwoFactorState();
+    if (!state.enabled) {
+      res.status(409).json({ error: "Authenticator setup is not finished. Sign in again to set it up." });
+      return;
+    }
+    const result = await verifySecondFactor(code, state);
+    if (!result.ok) {
+      res.status(401).json({ error: "Invalid authentication code. Use the current 6-digit code or a backup code." });
+      return;
+    }
+    res.setHeader("Cache-Control", "no-store");
+    issueAdminSession(res);
+    res.json({ authenticated: true, method: result.method });
+  } catch (error) {
+    if (isTwoFactorConfigurationError(error)) {
+      console.error("Admin two-factor configuration error:", error instanceof Error ? error.message : error);
+      res.status(503).json({ error: "Two-factor authentication is misconfigured. Set ADMIN_2FA_RESET=true on the server to recover, then remove it." });
+      return;
+    }
+    console.error("2FA verification failed:", error);
+    res.status(500).json({ error: "Unable to verify the code. Please try again." });
+  }
 });
 
 const seedImages = [
