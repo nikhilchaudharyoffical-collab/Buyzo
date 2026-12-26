@@ -25,14 +25,30 @@ app.use(
     },
   }),
 );
+const normalizeOrigin = (origin: string) => origin.trim().replace(/\/$/, "");
 const allowedOrigins = (process.env.FRONTEND_ORIGIN ?? "")
   .split(",")
-  .map((origin) => origin.trim().replace(/\/$/, ""))
+  .map(normalizeOrigin)
   .filter(Boolean);
 const developmentOrigins =
   process.env.NODE_ENV === "development"
     ? ["http://localhost:5173", "http://127.0.0.1:5173"]
     : [];
+const allowedOriginSet = new Set([...allowedOrigins, ...developmentOrigins]);
+
+// Block browser requests from any origin other than the configured frontend.
+// Requests without an Origin header (payment webhooks, listener app, server-to-server
+// calls such as the Vercel /api rewrite) cannot be origin-checked and are allowed through;
+// sensitive endpoints still require their own auth.
+app.use((req, res, next) => {
+  const origin = req.headers.origin;
+  if (!origin || allowedOriginSet.has(normalizeOrigin(origin))) {
+    next();
+    return;
+  }
+  res.status(403).json({ error: "Origin not allowed" });
+});
+
 app.use(
   cors({
     credentials: true,
@@ -40,11 +56,7 @@ app.use(
       if (!origin) {
         return callback(null, true);
       }
-      const allowed = new Set([...allowedOrigins, ...developmentOrigins]);
-      if (allowed.has(origin)) {
-        return callback(null, true);
-      }
-      return callback(null, false);
+      return callback(null, allowedOriginSet.has(normalizeOrigin(origin)));
     },
   }),
 );
